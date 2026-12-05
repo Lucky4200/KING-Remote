@@ -66,6 +66,7 @@ private fun RemoteHome() {
     var pcScreen by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var pcText by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var selectedMode by rememberSaveable { mutableStateOf("PC") }
     val scope = rememberCoroutineScope()
 
     fun bridgePost(path: String, body: String) {
@@ -147,6 +148,11 @@ private fun RemoteHome() {
         }
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
 
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { selectedMode = "PC" }, modifier = Modifier.weight(1f)) { Text("PC") }
+            Button(onClick = { selectedMode = "TV" }, modifier = Modifier.weight(1f)) { Text("Android TV") }
+        }
+        if (selectedMode == "PC") {
         Text("Windows PC Control", style = MaterialTheme.typography.titleLarge)
         Text("Mouse, keyboard, media aur power controls. PC par KING Remote receiver chalna zaroori hai.", style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -192,7 +198,9 @@ private fun RemoteHome() {
         OutlinedButton(enabled = connected, onClick = { refreshPcScreen() }, modifier = Modifier.fillMaxWidth()) { Text("Refresh PC Screen") }
         pcScreen?.let { Image(it.asImageBitmap(), contentDescription = "Windows PC screenshot", modifier = Modifier.fillMaxWidth().height(190.dp)) }
 
-        Text("TV Wireless Debugging", style = MaterialTheme.typography.titleMedium)
+        }
+        if (selectedMode == "TV") {
+        Text("Android TV Setup", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(tvHost, { tvHost = it }, Modifier.fillMaxWidth(), label = { Text("TV IP address") }, singleLine = true)
         Text("TV ka IP address enter karein. Ports automatic find honge.", style = MaterialTheme.typography.bodySmall)
         Button(enabled = connected && tvHost.isNotBlank(), onClick = {
@@ -232,7 +240,8 @@ private fun RemoteHome() {
             KeyButton("Play / Pause", tvConnected, Modifier.weight(1f)) { send("PLAY_PAUSE") }
             KeyButton("Power", tvConnected, Modifier.weight(1f)) { send("POWER") }
         }
-        Text("Note: Live preview currently refreshes screenshots, not low-latency scrcpy video. Keep the PC and TV on the same trusted Wi-Fi network.", style = MaterialTheme.typography.bodySmall)
+        Text("TV aur PC same Wi-Fi par hon. Pehli dafa TV par Wireless Debugging pairing code dena zaroori hai.", style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
