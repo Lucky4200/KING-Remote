@@ -36,12 +36,17 @@ jobs:
       - name: Validate Windows receiver syntax
         run: python -m py_compile windows_receiver/king_remote_receiver.py
 
-      - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+      - name: Build signed release APK
+        run: gradle --no-daemon :app:assembleRelease
+
+      - name: Verify APK exists and is signed
+        run: |
+          test -s app/build/outputs/apk/release/app-release.apk
+          apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: KING-Remote-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: KING-Remote-v0.1.3-release
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
