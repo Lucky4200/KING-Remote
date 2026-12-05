@@ -128,7 +128,7 @@ private fun RemoteHome() {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("KING Remote", style = MaterialTheme.typography.headlineMedium)
-        Text("Android TV control through your Windows PC + ADB", style = MaterialTheme.typography.bodyMedium)
+        Text("Windows PC and Android TV control over Wi-Fi", style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Windows PC URL (http://192.168.x.x:8765)") }, singleLine = true)
         OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Receiver access token") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
