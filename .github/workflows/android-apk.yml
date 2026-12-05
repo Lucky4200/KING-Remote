@@ -33,6 +33,9 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Validate Windows receiver syntax
+        run: python -m py_compile windows_receiver/king_remote_receiver.py
+
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
 
