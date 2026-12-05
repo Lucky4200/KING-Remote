@@ -6,11 +6,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val stableDebugKeystore = layout.buildDirectory.file("signing/kingremote-debug.keystore").get().asFile
+val stableKeystore = layout.buildDirectory.file("signing/kingremote.keystore").get().asFile
 val encodedKeystore = rootProject.file("signing/kingremote-debug.keystore.b64")
-if (!stableDebugKeystore.exists()) {
-    stableDebugKeystore.parentFile.mkdirs()
-    stableDebugKeystore.writeBytes(Base64.getDecoder().decode(encodedKeystore.readText().trim()))
+if (!stableKeystore.exists()) {
+    stableKeystore.parentFile.mkdirs()
+    stableKeystore.writeBytes(Base64.getDecoder().decode(encodedKeystore.readText().trim()))
 }
 
 android {
@@ -21,13 +21,13 @@ android {
         applicationId = "com.kingremote.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
     }
 
     signingConfigs {
-        create("stableDebug") {
-            storeFile = stableDebugKeystore
+        create("stable") {
+            storeFile = stableKeystore
             storePassword = "kingremote-debug"
             keyAlias = "kingremote"
             keyPassword = "kingremote-debug"
@@ -36,7 +36,11 @@ android {
 
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("stableDebug")
+            signingConfig = signingConfigs.getByName("stable")
+        }
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("stable")
+            isMinifyEnabled = false
         }
     }
 
