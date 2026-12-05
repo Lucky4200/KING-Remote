@@ -58,8 +58,6 @@ private fun RemoteHome() {
     var address by rememberSaveable { mutableStateOf("http://") }
     var token by rememberSaveable { mutableStateOf("") }
     var tvHost by rememberSaveable { mutableStateOf("") }
-    var pairingPort by rememberSaveable { mutableStateOf("") }
-    var connectPort by rememberSaveable { mutableStateOf("") }
     var pairingCode by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf("Enter your Windows PC address and receiver token.") }
     var connected by rememberSaveable { mutableStateOf(false) }
@@ -126,20 +124,15 @@ private fun RemoteHome() {
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         Text("TV Wireless Debugging", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(tvHost, { tvHost = it }, Modifier.fillMaxWidth(), label = { Text("TV IP address") }, singleLine = true)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(pairingPort, { pairingPort = it }, Modifier.weight(1f), label = { Text("Pairing port") }, singleLine = true)
-            OutlinedTextField(connectPort, { connectPort = it }, Modifier.weight(1f), label = { Text("Connect port") }, singleLine = true)
-        }
-        OutlinedTextField(pairingCode, { pairingCode = it }, Modifier.fillMaxWidth(), label = { Text("Pairing code") }, singleLine = true)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = connected, onClick = { discover() }, modifier = Modifier.weight(1f)) { Text("Discover TV") }
-            Button(enabled = connected && tvHost.isNotBlank() && pairingPort.toIntOrNull() != null && pairingCode.isNotBlank(), onClick = {
-                bridgePost("/pair", "{\"host\":\""+tvHost+"\",\"port\":"+pairingPort+",\"code\":\""+pairingCode+"\"}")
-            }, modifier = Modifier.weight(1f)) { Text("Pair TV") }
-        }
-        Button(enabled = connected && tvHost.isNotBlank() && connectPort.toIntOrNull() != null, onClick = {
-            bridgePost("/connect", "{\"host\":\""+tvHost+"\",\"port\":"+connectPort+"}")
+        Text("TV ka IP address enter karein. Ports automatic find honge.", style = MaterialTheme.typography.bodySmall)
+        Button(enabled = connected && tvHost.isNotBlank(), onClick = {
+            bridgePost("/connect_auto", "{\"host\":\""+tvHost+"\"}")
         }, modifier = Modifier.fillMaxWidth()) { Text("Connect TV") }
+        OutlinedTextField(pairingCode, { pairingCode = it }, Modifier.fillMaxWidth(), label = { Text("First-time pairing code (sirf pehli dafa)") }, singleLine = true)
+        OutlinedButton(enabled = connected && tvHost.isNotBlank() && pairingCode.isNotBlank(), onClick = {
+            bridgePost("/pair_auto", "{\"host\":\""+tvHost+"\",\"code\":\""+pairingCode+"\"}")
+            pairingCode = ""
+        }, modifier = Modifier.fillMaxWidth()) { Text("First-time Pair & Connect") }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
             Box(Modifier.fillMaxWidth().height(190.dp).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
                 val bmp = screen
