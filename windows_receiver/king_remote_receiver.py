@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """KING Remote Windows ADB bridge. Python 3.10+, Android platform-tools required."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import argparse, json, os, subprocess, secrets, ipaddress, socket
+import argparse, json, os, subprocess, secrets, ipaddress, socket, io, shutil
 
 KEYS = {"UP":19,"DOWN":20,"LEFT":21,"RIGHT":22,"OK":23,"BACK":4,"HOME":3,"MENU":82,
         "VOLUME_UP":24,"VOLUME_DOWN":25,"MUTE":164,"PLAY_PAUSE":85,"POWER":26,"ENTER":66}
@@ -49,9 +49,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._authorized(): return self._json(401,{"ok":False,"error":"Unauthorized"})
         try:
-            if self.path in ("/health","/devices"):
+            if self.path == "/health":
+                adb_available = shutil.which("adb") is not None
+                devices = self._devices() if adb_available else []
+                return self._json(200,{"ok":True,"receiver":"KING Remote","adb_available":adb_available,"devices":devices})
+            if self.path == "/devices":
                 devices=self._devices()
                 return self._json(200,{"ok":True,"adb_available":True,"devices":devices})
+            if self.path == "/pc/screenshot":
+                import pyautogui
+                image = pyautogui.screenshot()
+                buffer = io.BytesIO()
+                image.save(buffer, format="PNG")
+                raw = buffer.getvalue()
+                self.send_response(200); self.send_header("Content-Type","image/png")
+                self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(raw)))
+                self.end_headers(); self.wfile.write(raw); return
             if self.path == "/discover":
                 p=adb("mdns","services",timeout=8)
                 services=[]
@@ -73,6 +86,50 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized(): return self._json(401,{"ok":False,"error":"Unauthorized"})
         try:
             body=self._body()
+            if self.path == "/pc/mouse":
+                import pyautogui
+                dx=max(-500,min(500,int(body.get("dx",0))))
+                dy=max(-500,min(500,int(body.get("dy",0))))
+                pyautogui.moveRel(dx,dy,duration=0)
+                return self._json(200,{"ok":True})
+            if self.path == "/pc/click":
+                import pyautogui
+                button=str(body.get("button","left")).lower()
+                if button not in ("left","right","middle"): return self._json(400,{"ok":False,"error":"Invalid mouse button"})
+                pyautogui.click(button=button)
+                return self._json(200,{"ok":True})
+            if self.path == "/pc/scroll":
+                import pyautogui
+                amount=max(-10,min(10,int(body.get("amount",0))))
+                pyautogui.scroll(amount)
+                return self._json(200,{"ok":True})
+            if self.path == "/pc/type":
+                import pyautogui
+                value=str(body.get("text",""))
+                if len(value)>500: return self._json(400,{"ok":False,"error":"Text limited to 500 characters"})
+                pyautogui.write(value, interval=0.01)
+                return self._json(200,{"ok":True})
+            if self.path == "/pc/hotkey":
+                import pyautogui
+                keys=body.get("keys",[])
+                allowed={"ctrl","alt","shift","win","enter","esc","tab","backspace","delete","space","up","down","left","right","home","end","pageup","pagedown","f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"}
+                if not isinstance(keys,list) or not 1<=len(keys)<=4 or any(str(k).lower() not in allowed for k in keys):
+                    return self._json(400,{"ok":False,"error":"Unsupported shortcut"})
+                pyautogui.hotkey(*[str(k).lower() for k in keys])
+                return self._json(200,{"ok":True})
+            if self.path == "/pc/action":
+                import pyautogui
+                action=str(body.get("action","")).lower()
+                if action=="volume_up": pyautogui.press("volumeup")
+                elif action=="volume_down": pyautogui.press("volumedown")
+                elif action=="mute": pyautogui.press("volumemute")
+                elif action=="play_pause": pyautogui.press("playpause")
+                elif action=="lock": subprocess.run(["rundll32.exe","user32.dll,LockWorkStation"],timeout=5)
+                elif action=="sleep": subprocess.run(["rundll32.exe","powrprof.dll,SetSuspendState","0,1,0"],timeout=5)
+                elif action=="shutdown": subprocess.run(["shutdown","/s","/t","0"],timeout=5)
+                elif action=="restart": subprocess.run(["shutdown","/r","/t","0"],timeout=5)
+                else: return self._json(400,{"ok":False,"error":"Unsupported PC action"})
+                return self._json(200,{"ok":True,"action":action})
             if self.path == "/pair_auto":
                 host=str(body.get("host","")).strip()
                 code=str(body.get("code","")).strip()
