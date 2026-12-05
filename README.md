@@ -19,5 +19,7 @@ Android phone app project for controlling and viewing a compatible Android TV ov
 ## Build
 GitHub Actions builds a debug APK on pushes to `main` or `develop`, and on manual workflow dispatch. Download it from the workflow run's **Artifacts** section.
 
+To start a build manually: open **Actions → Android APK → Run workflow**, select the `develop` branch, and confirm **Run workflow**.
+
 ## Current status
 This commit establishes the Android app shell and CI build. ADB pairing, device discovery, input transport, video decoding, and scrcpy protocol integration are not yet implemented; the visible controls are intentionally disabled until those functions are wired and tested.
