@@ -62,6 +62,8 @@ private fun RemoteHome() {
     var status by rememberSaveable { mutableStateOf("Enter your Windows PC address and receiver token.") }
     var connected by rememberSaveable { mutableStateOf(false) }
     var screen by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var pcScreen by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var pcText by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -79,6 +81,21 @@ private fun RemoteHome() {
         scope.launch {
             try { status = withContext(Dispatchers.IO) { request(address, token, "/discover").toString(Charsets.UTF_8) } }
             catch (e: Exception) { status = e.message ?: "Discovery failed" }
+        }
+    }
+    fun pcMove(dx: Int, dy: Int) {
+        bridgePost("/pc/mouse", """{"dx":$dx,"dy":$dy}""")
+    }
+    fun pcAction(action: String) {
+        bridgePost("/pc/action", """{"action":"$action"}""")
+    }
+    fun refreshPcScreen() {
+        if (!connected) return
+        scope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) { request(address, token, "/pc/screenshot") }
+                pcScreen = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            } catch (e: Exception) { status = "PC screen: " + (e.message ?: "unavailable") }
         }
     }
     fun send(key: String) {
@@ -122,6 +139,52 @@ private fun RemoteHome() {
             OutlinedButton(onClick = { connected = false; screen = null; status = "Disconnected." }) { Text("Disconnect") }
         }
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+
+        Text("Windows PC Control", style = MaterialTheme.typography.titleLarge)
+        Text("Mouse, keyboard, media aur power controls. PC par KING Remote receiver chalna zaroori hai.", style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            KeyButton("↑", connected) { pcMove(0, -45) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KeyButton("←", connected, Modifier.weight(1f)) { pcMove(-45, 0) }
+            KeyButton("Left Click", connected, Modifier.weight(1f)) { bridgePost("/pc/click", """{"button":"left"}""") }
+            KeyButton("→", connected, Modifier.weight(1f)) { pcMove(45, 0) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            KeyButton("↓", connected) { pcMove(0, 45) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KeyButton("Right Click", connected, Modifier.weight(1f)) { bridgePost("/pc/click", """{"button":"right"}""") }
+            KeyButton("Scroll ↑", connected, Modifier.weight(1f)) { bridgePost("/pc/scroll", """{"amount":4}""") }
+            KeyButton("Scroll ↓", connected, Modifier.weight(1f)) { bridgePost("/pc/scroll", """{"amount":-4}""") }
+        }
+        OutlinedTextField(pcText, { pcText = it }, Modifier.fillMaxWidth(), label = { Text("PC par type karne ke liye text") })
+        Button(enabled = connected && pcText.isNotEmpty(), onClick = {
+            bridgePost("/pc/type", org.json.JSONObject().put("text", pcText).toString())
+            pcText = ""
+        }, modifier = Modifier.fillMaxWidth()) { Text("Send Text to PC") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KeyButton("Ctrl + C", connected, Modifier.weight(1f)) { bridgePost("/pc/hotkey", """{"keys":["ctrl","c"]}""") }
+            KeyButton("Ctrl + V", connected, Modifier.weight(1f)) { bridgePost("/pc/hotkey", """{"keys":["ctrl","v"]}""") }
+            KeyButton("Alt + Tab", connected, Modifier.weight(1f)) { bridgePost("/pc/hotkey", """{"keys":["alt","tab"]}""") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KeyButton("Vol −", connected, Modifier.weight(1f)) { pcAction("volume_down") }
+            KeyButton("Mute", connected, Modifier.weight(1f)) { pcAction("mute") }
+            KeyButton("Vol +", connected, Modifier.weight(1f)) { pcAction("volume_up") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KeyButton("Play / Pause", connected, Modifier.weight(1f)) { pcAction("play_pause") }
+            KeyButton("Lock PC", connected, Modifier.weight(1f)) { pcAction("lock") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KeyButton("Sleep", connected, Modifier.weight(1f)) { pcAction("sleep") }
+            KeyButton("Restart", connected, Modifier.weight(1f)) { pcAction("restart") }
+            KeyButton("Shutdown", connected, Modifier.weight(1f)) { pcAction("shutdown") }
+        }
+        OutlinedButton(enabled = connected, onClick = { refreshPcScreen() }, modifier = Modifier.fillMaxWidth()) { Text("Refresh PC Screen") }
+        pcScreen?.let { Image(it.asImageBitmap(), contentDescription = "Windows PC screenshot", modifier = Modifier.fillMaxWidth().height(190.dp)) }
+
         Text("TV Wireless Debugging", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(tvHost, { tvHost = it }, Modifier.fillMaxWidth(), label = { Text("TV IP address") }, singleLine = true)
         Text("TV ka IP address enter karein. Ports automatic find honge.", style = MaterialTheme.typography.bodySmall)
