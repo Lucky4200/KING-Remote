@@ -1,10 +1,10 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-
-import java.util.Base64
 
 val stableDebugKeystore = layout.buildDirectory.file("signing/kingremote-debug.keystore").get().asFile
 val encodedKeystore = rootProject.file("signing/kingremote-debug.keystore.b64")
