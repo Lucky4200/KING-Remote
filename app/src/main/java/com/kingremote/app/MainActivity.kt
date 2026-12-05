@@ -55,12 +55,32 @@ private fun request(base: String, token: String, path: String, method: String = 
 private fun RemoteHome() {
     var address by rememberSaveable { mutableStateOf("http://") }
     var token by rememberSaveable { mutableStateOf("") }
+    var tvHost by rememberSaveable { mutableStateOf("") }
+    var pairingPort by rememberSaveable { mutableStateOf("") }
+    var connectPort by rememberSaveable { mutableStateOf("") }
+    var pairingCode by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf("Enter your Windows PC address and receiver token.") }
     var connected by rememberSaveable { mutableStateOf(false) }
     var screen by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    fun bridgePost(path: String, body: String) {
+        if (!connected) return
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { request(address, token, path, "POST", body).toString(Charsets.UTF_8) }
+                status = result
+            } catch (e: Exception) { status = e.message ?: "Request failed" }
+        }
+    }
+    fun discover() {
+        if (!connected) return
+        scope.launch {
+            try { status = withContext(Dispatchers.IO) { request(address, token, "/discover").toString(Charsets.UTF_8) } }
+            catch (e: Exception) { status = e.message ?: "Discovery failed" }
+        }
+    }
     fun send(key: String) {
         if (!connected) return
         scope.launch {
@@ -102,6 +122,22 @@ private fun RemoteHome() {
             OutlinedButton(onClick = { connected = false; screen = null; status = "Disconnected." }) { Text("Disconnect") }
         }
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        Text("TV Wireless Debugging", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(tvHost, { tvHost = it }, Modifier.fillMaxWidth(), label = { Text("TV IP address") }, singleLine = true)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(pairingPort, { pairingPort = it }, Modifier.weight(1f), label = { Text("Pairing port") }, singleLine = true)
+            OutlinedTextField(connectPort, { connectPort = it }, Modifier.weight(1f), label = { Text("Connect port") }, singleLine = true)
+        }
+        OutlinedTextField(pairingCode, { pairingCode = it }, Modifier.fillMaxWidth(), label = { Text("Pairing code") }, singleLine = true)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = connected, onClick = { discover() }, modifier = Modifier.weight(1f)) { Text("Discover TV") }
+            Button(enabled = connected && tvHost.isNotBlank() && pairingPort.toIntOrNull() != null && pairingCode.isNotBlank(), onClick = {
+                bridgePost("/pair", "{\"host\":\""+tvHost+"\",\"port\":"+pairingPort+",\"code\":\""+pairingCode+"\"}")
+            }, modifier = Modifier.weight(1f)) { Text("Pair TV") }
+        }
+        Button(enabled = connected && tvHost.isNotBlank() && connectPort.toIntOrNull() != null, onClick = {
+            bridgePost("/connect", "{\"host\":\""+tvHost+"\",\"port\":"+connectPort+"}")
+        }, modifier = Modifier.fillMaxWidth()) { Text("Connect TV") }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
             Box(Modifier.fillMaxWidth().height(190.dp).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
                 val bmp = screen
