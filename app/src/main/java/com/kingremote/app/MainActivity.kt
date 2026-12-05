@@ -61,6 +61,7 @@ private fun RemoteHome() {
     var pairingCode by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf("Enter your Windows PC address and receiver token.") }
     var connected by rememberSaveable { mutableStateOf(false) }
+    var tvConnected by rememberSaveable { mutableStateOf(false) }
     var screen by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var pcScreen by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var pcText by rememberSaveable { mutableStateOf("") }
@@ -73,7 +74,13 @@ private fun RemoteHome() {
             try {
                 val result = withContext(Dispatchers.IO) { request(address, token, path, "POST", body).toString(Charsets.UTF_8) }
                 status = result
-            } catch (e: Exception) { status = e.message ?: "Request failed" }
+                if (path == "/connect_auto" || path == "/pair_auto" || path == "/connect") {
+                    tvConnected = result.contains("\"ok\":true")
+                }
+            } catch (e: Exception) {
+                status = e.message ?: "Request failed"
+                if (path == "/connect_auto" || path == "/pair_auto" || path == "/connect") tvConnected = false
+            }
         }
     }
     fun discover() {
@@ -99,7 +106,7 @@ private fun RemoteHome() {
         }
     }
     fun send(key: String) {
-        if (!connected) return
+        if (!tvConnected) return
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -109,8 +116,8 @@ private fun RemoteHome() {
         }
     }
 
-    LaunchedEffect(connected, address, token) {
-        while (connected) {
+    LaunchedEffect(tvConnected, address, token) {
+        while (tvConnected) {
             try {
                 val bytes = withContext(Dispatchers.IO) { request(address, token, "/screenshot") }
                 screen = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
@@ -136,7 +143,7 @@ private fun RemoteHome() {
                     busy = false
                 }
             }) { Text(if (busy) "Connecting…" else if (connected) "Reconnect" else "Connect") }
-            OutlinedButton(onClick = { connected = false; screen = null; status = "Disconnected." }) { Text("Disconnect") }
+            OutlinedButton(onClick = { connected = false; tvConnected = false; screen = null; pcScreen = null; status = "Disconnected." }) { Text("Disconnect") }
         }
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
 
@@ -169,12 +176,12 @@ private fun RemoteHome() {
             KeyButton("Alt + Tab", connected, Modifier.weight(1f)) { bridgePost("/pc/hotkey", """{"keys":["alt","tab"]}""") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeyButton("Vol −", connected, Modifier.weight(1f)) { pcAction("volume_down") }
-            KeyButton("Mute", connected, Modifier.weight(1f)) { pcAction("mute") }
-            KeyButton("Vol +", connected, Modifier.weight(1f)) { pcAction("volume_up") }
+            KeyButton("Vol −", tvConnected, Modifier.weight(1f)) { pcAction("volume_down") }
+            KeyButton("Mute", tvConnected, Modifier.weight(1f)) { pcAction("mute") }
+            KeyButton("Vol +", tvConnected, Modifier.weight(1f)) { pcAction("volume_up") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeyButton("Play / Pause", connected, Modifier.weight(1f)) { pcAction("play_pause") }
+            KeyButton("Play / Pause", tvConnected, Modifier.weight(1f)) { pcAction("play_pause") }
             KeyButton("Lock PC", connected, Modifier.weight(1f)) { pcAction("lock") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -204,17 +211,17 @@ private fun RemoteHome() {
             }
         }
         Text("Remote control", style = MaterialTheme.typography.titleLarge)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { KeyButton("▲", connected) { send("UP") } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { KeyButton("▲", tvConnected) { send("UP") } }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            KeyButton("◀", connected, Modifier.weight(1f)) { send("LEFT") }
-            KeyButton("OK", connected, Modifier.weight(1f)) { send("OK") }
-            KeyButton("▶", connected, Modifier.weight(1f)) { send("RIGHT") }
+            KeyButton("◀", tvConnected, Modifier.weight(1f)) { send("LEFT") }
+            KeyButton("OK", tvConnected, Modifier.weight(1f)) { send("OK") }
+            KeyButton("▶", tvConnected, Modifier.weight(1f)) { send("RIGHT") }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { KeyButton("▼", connected) { send("DOWN") } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { KeyButton("▼", tvConnected) { send("DOWN") } }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeyButton("Back", connected, Modifier.weight(1f)) { send("BACK") }
-            KeyButton("Home", connected, Modifier.weight(1f)) { send("HOME") }
-            KeyButton("Menu", connected, Modifier.weight(1f)) { send("MENU") }
+            KeyButton("Back", tvConnected, Modifier.weight(1f)) { send("BACK") }
+            KeyButton("Home", tvConnected, Modifier.weight(1f)) { send("HOME") }
+            KeyButton("Menu", tvConnected, Modifier.weight(1f)) { send("MENU") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KeyButton("Vol −", connected, Modifier.weight(1f)) { send("VOLUME_DOWN") }
@@ -223,7 +230,7 @@ private fun RemoteHome() {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KeyButton("Play / Pause", connected, Modifier.weight(1f)) { send("PLAY_PAUSE") }
-            KeyButton("Power", connected, Modifier.weight(1f)) { send("POWER") }
+            KeyButton("Power", tvConnected, Modifier.weight(1f)) { send("POWER") }
         }
         Text("Note: Live preview currently refreshes screenshots, not low-latency scrcpy video. Keep the PC and TV on the same trusted Wi-Fi network.", style = MaterialTheme.typography.bodySmall)
     }
