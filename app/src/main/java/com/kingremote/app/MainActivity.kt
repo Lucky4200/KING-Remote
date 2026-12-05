@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -102,7 +104,7 @@ private fun RemoteHome() {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("KING Remote", style = MaterialTheme.typography.headlineMedium)
         Text("Android TV control through your Windows PC + ADB", style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Windows PC URL (http://192.168.x.x:8765)") }, singleLine = true)
