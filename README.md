@@ -1,42 +1,29 @@
 # KING Remote
 
-Android phone remote for Android TV using a Windows PC as an ADB bridge. No permanent receiver APK is installed on the TV.
+Android phone remote app for controlling Windows PCs over a trusted local Wi-Fi network, with optional Android TV control through ADB.
 
-## Implemented in the current bridge
-- Authenticated phone-to-PC connection using a private access token
-- ADB Wireless Debugging pairing endpoint (`/pair`) using the TV pairing IP, port and numeric code
-- ADB mDNS discovery endpoint (`/discover`) for Wireless Debugging pairing/connect services
-- ADB network connection endpoint (`/connect`) and connected-device list (`/devices`)
-- Remote key events and screenshot capture
-- Python syntax validation and Android debug APK CI build
+## Windows PC control
+- Windows 10/11 64-bit receiver
+- Mouse movement, left/right click and scrolling
+- Keyboard text and common shortcuts
+- Volume, mute and media play/pause
+- Lock, sleep, restart and shutdown
+- On-demand desktop screenshot preview
 
-## Setup
-1. Install Android SDK Platform Tools on a Windows 10/11 PC and ensure `adb` is on PATH.
-2. Put the PC and Android TV on the same private Wi-Fi/LAN.
-3. On TV open Developer options → Wireless debugging. Keep this screen open to read the pairing port and code.
-4. Run `python windows_receiver/king_remote_receiver.py` from PowerShell.
-5. Enter the PC LAN URL and token in KING Remote. The PC receiver must remain running.
-6. Use TV Wireless debugging's pairing dialog values with the app/bridge. After pairing, connect using the separate connect port shown by the TV.
-7. Confirm `adb devices` reports the TV as `device`.
+Install Python 3.10+ on Windows, open PowerShell in `windows_receiver`, run `python -m pip install -r requirements.txt`, then run `python king_remote_receiver.py`. Enter the PC LAN URL and access token in the Android app. Keep phone and PC on the same private Wi-Fi.
 
-## API
-All endpoints require `X-KING-Token`.
-- GET `/health` or `/devices` — ADB status and connected devices
-- GET `/discover` — ADB mDNS pairing/connect service discovery
-- POST `/pair` JSON `{"host":"TV-IP","port":12345,"code":"123456"}`
-- POST `/connect` JSON `{"host":"TV-IP","port":5555}`
-- POST `/key` JSON `{"key":"UP"}`
-- POST `/text` JSON `{"text":"hello"}`
-- GET `/screenshot` — PNG screenshot from the currently selected ADB device
+## Optional Android TV control
+Install Android SDK Platform Tools and ensure `adb.exe` is on PATH. Enable Wireless Debugging on an Android TV / Google TV and pair it through the app. Android TV ADB control is optional; it is not needed for PC control. Samsung Tizen and LG webOS are not supported by the ADB feature.
 
-## Compatibility and limits
-- Android TV / Google TV with ADB Wireless Debugging; Android 13+ is the normal supported Wireless Debugging target. Older TVs may expose legacy TCP/IP ADB only.
-- Samsung Tizen and LG webOS are not supported.
-- This build's preview is periodic screenshots, not low-latency scrcpy video streaming. Full scrcpy video transport/decoder and real-TV end-to-end validation remain separate work; do not treat screenshot refresh as true live mirroring.
-- Power, volume and other key events depend on the TV firmware and ADB permissions.
+## Compatibility
+- Android companion app: Android 6.0+ (API 23+)
+- PC receiver: Windows 10/11 64-bit, Python 3.10+
+- Mac, Linux, ChromeOS and Windows ARM/32-bit are not currently supported by the receiver package
+- PC screen preview is a still screenshot on demand, not continuous low-latency video
+- Text typing via PyAutoGUI is intended for basic English/ASCII characters
 
 ## Security
-Pair only with TVs you own or are authorized to administer. Keep Wireless Debugging disabled when not in use. Allow Python through Windows Firewall on Private networks only; never expose port 8765 to the public internet. The access token is a LAN secret.
+The receiver can control the PC, including shutdown and restart. Use it only on a trusted private LAN, keep the access token private, and allow Python through Windows Firewall on Private networks only. Never expose port 8765 to the public internet.
 
 ## Build
-GitHub Actions builds a debug APK on pushes to `main` or `develop`, and on manual workflow dispatch. Download it from the workflow run's **Artifacts** section.
+GitHub Actions builds a signed release APK on pushes to `main` or `develop`. Download it from the workflow run's **Artifacts** section.
