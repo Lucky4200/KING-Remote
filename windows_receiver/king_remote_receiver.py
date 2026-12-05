@@ -31,6 +31,21 @@ class Handler(BaseHTTPRequestHandler):
             if len(bits)>=2 and bits[1]=="device":
                 rows.append({"serial":bits[0],"details":" ".join(bits[2:])})
         return rows
+    def _connect_auto(self, host):
+        services=adb("mdns","services",timeout=10)
+        endpoint=""
+        for line in services.stdout.splitlines():
+            if "_adb-tls-connect._tcp" in line:
+                candidate=line.split()[-1]
+                if candidate.startswith(host+":"):
+                    endpoint=candidate; break
+        if not endpoint:
+            return self._json(400,{"ok":False,"error":"TV ka connect service nahi mila. Pehli dafa pairing code se Pair & Connect karein."})
+        result=adb("connect",endpoint,timeout=15)
+        output=(result.stdout+result.stderr).strip()
+        ok=result.returncode==0 and ("connected" in output.lower() or "already connected" in output.lower())
+        return self._json(200 if ok else 400,{"ok":ok,"output":output,"devices":self._devices() if ok else []})
+
     def do_GET(self):
         if not self._authorized(): return self._json(401,{"ok":False,"error":"Unauthorized"})
         try:
@@ -58,14 +73,28 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized(): return self._json(401,{"ok":False,"error":"Unauthorized"})
         try:
             body=self._body()
-            if self.path == "/pair":
+            if self.path == "/pair_auto":
                 host=str(body.get("host","")).strip()
-                port=int(body.get("port",0)); code=str(body.get("code","")).strip()
-                if not host or not (1<=port<=65535) or not code.isdigit() or len(code)>12:
-                    return self._json(400,{"ok":False,"error":"Enter TV pairing IP, pairing port and numeric pairing code."})
-                p=adb("pair",f"{host}:{port}",code,timeout=35)
-                ok=p.returncode==0 and "successfully paired" in (p.stdout+p.stderr).lower()
-                return self._json(200 if ok else 400,{"ok":ok,"output":(p.stdout+p.stderr).strip()})
+                code=str(body.get("code","")).strip()
+                if not host or not code.isdigit() or len(code)>12:
+                    return self._json(400,{"ok":False,"error":"TV IP aur TV par dikhaya gaya numeric pairing code enter karein."})
+                services=adb("mdns","services",timeout=10)
+                pairing_endpoint=""
+                for line in services.stdout.splitlines():
+                    if "_adb-tls-pairing._tcp" in line:
+                        endpoint=line.split()[-1]
+                        if endpoint.startswith(host+":"):
+                            pairing_endpoint=endpoint; break
+                if not pairing_endpoint:
+                    return self._json(400,{"ok":False,"error":"TV ka pairing service nahi mila. TV par Wireless debugging ON karein aur same Wi-Fi use karein."})
+                paired=adb("pair",pairing_endpoint,code,timeout=35)
+                if paired.returncode!=0 or "successfully paired" not in (paired.stdout+paired.stderr).lower():
+                    return self._json(400,{"ok":False,"error":(paired.stdout+paired.stderr).strip() or "Pairing failed"})
+                return self._connect_auto(host)
+            if self.path == "/connect_auto":
+                host=str(body.get("host","")).strip()
+                if not host: return self._json(400,{"ok":False,"error":"TV IP address required."})
+                return self._connect_auto(host)
             if self.path == "/connect":
                 host=str(body.get("host","")).strip(); port=int(body.get("port",5555))
                 if not host or not (1<=port<=65535): return self._json(400,{"ok":False,"error":"Invalid TV IP or port."})
