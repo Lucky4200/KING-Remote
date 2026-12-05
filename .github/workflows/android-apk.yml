@@ -40,9 +40,14 @@ jobs:
         run: gradle --no-daemon :app:assembleRelease
 
       - name: Verify APK exists and is signed
+        shell: bash
         run: |
-          test -s app/build/outputs/apk/release/app-release.apk
-          apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          APK_SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -s "$APK"
+          test -x "$APK_SIGNER"
+          "$APK_SIGNER" verify --verbose "$APK"
 
       - uses: actions/upload-artifact@v4
         with:
