@@ -176,12 +176,12 @@ private fun RemoteHome() {
             KeyButton("Alt + Tab", connected, Modifier.weight(1f)) { bridgePost("/pc/hotkey", """{"keys":["alt","tab"]}""") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeyButton("Vol −", tvConnected, Modifier.weight(1f)) { pcAction("volume_down") }
-            KeyButton("Mute", tvConnected, Modifier.weight(1f)) { pcAction("mute") }
-            KeyButton("Vol +", tvConnected, Modifier.weight(1f)) { pcAction("volume_up") }
+            KeyButton("Vol −", connected, Modifier.weight(1f)) { pcAction("volume_down") }
+            KeyButton("Mute", connected, Modifier.weight(1f)) { pcAction("mute") }
+            KeyButton("Vol +", connected, Modifier.weight(1f)) { pcAction("volume_up") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeyButton("Play / Pause", tvConnected, Modifier.weight(1f)) { pcAction("play_pause") }
+            KeyButton("Play / Pause", connected, Modifier.weight(1f)) { pcAction("play_pause") }
             KeyButton("Lock PC", connected, Modifier.weight(1f)) { pcAction("lock") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -224,12 +224,12 @@ private fun RemoteHome() {
             KeyButton("Menu", tvConnected, Modifier.weight(1f)) { send("MENU") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeyButton("Vol −", connected, Modifier.weight(1f)) { send("VOLUME_DOWN") }
-            KeyButton("Mute", connected, Modifier.weight(1f)) { send("MUTE") }
-            KeyButton("Vol +", connected, Modifier.weight(1f)) { send("VOLUME_UP") }
+            KeyButton("Vol −", tvConnected, Modifier.weight(1f)) { send("VOLUME_DOWN") }
+            KeyButton("Mute", tvConnected, Modifier.weight(1f)) { send("MUTE") }
+            KeyButton("Vol +", tvConnected, Modifier.weight(1f)) { send("VOLUME_UP") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeyButton("Play / Pause", connected, Modifier.weight(1f)) { send("PLAY_PAUSE") }
+            KeyButton("Play / Pause", tvConnected, Modifier.weight(1f)) { send("PLAY_PAUSE") }
             KeyButton("Power", tvConnected, Modifier.weight(1f)) { send("POWER") }
         }
         Text("Note: Live preview currently refreshes screenshots, not low-latency scrcpy video. Keep the PC and TV on the same trusted Wi-Fi network.", style = MaterialTheme.typography.bodySmall)
