@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -7,7 +9,7 @@ val stableKeystore = layout.buildDirectory.file("signing/kingremote.keystore").g
 val encodedKeystore = rootProject.file("signing/kingremote-debug.keystore.b64")
 if (!stableKeystore.exists()) {
     stableKeystore.parentFile.mkdirs()
-    stableKeystore.writeBytes(java.util.Base64.getDecoder().decode(encodedKeystore.readText().trim()))
+    stableKeystore.writeBytes(Base64.getDecoder().decode(encodedKeystore.readText().trim()))
 }
 android {
     namespace = "com.kingremote.tv"
