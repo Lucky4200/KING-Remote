@@ -232,6 +232,7 @@ private fun RemoteHome() {
         Button(enabled = connected && tvHost.isNotBlank(), onClick = {
             bridgePost("/connect_auto", org.json.JSONObject().put("host", tvHost.trim()).toString())
         }, modifier = Modifier.fillMaxWidth()) { Text("Connect TV") }
+        OutlinedButton(enabled = connected && tvHost.isNotBlank(), onClick = { bridgePost("/pair_start", org.json.JSONObject().put("host", tvHost.trim()).toString()) }, modifier = Modifier.fillMaxWidth()) { Text("Show Pairing PIN on TV") }
         OutlinedTextField(pairingCode, { pairingCode = it }, Modifier.fillMaxWidth(), label = { Text("TV screen par aane wala PIN (sirf pehli dafa)") }, singleLine = true)
         OutlinedButton(enabled = connected && tvHost.isNotBlank() && pairingCode.isNotBlank(), onClick = {
             bridgePost("/pair_auto", org.json.JSONObject().put("host", tvHost.trim()).put("code", pairingCode.trim()).toString())
