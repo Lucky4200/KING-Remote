@@ -50,8 +50,16 @@ class Handler(BaseHTTPRequestHandler):
             if attempt < 7:
                 import time
                 time.sleep(1)
+        # Older Android TV network debugging / scrcpy setups expose ADB on TCP 5555,
+        # not the newer Wireless Debugging mDNS TLS service.
         if not endpoint:
-            return self._json(400,{"ok":False,"error":"TV ka ADB connect service nahi mila. TV par Wireless Debugging ON rakhein, phir Pair & Connect dobara karein. "+last_error})
+            direct=adb("connect",host+":5555",timeout=12)
+            direct_output=(direct.stdout+direct.stderr).strip()
+            devices=self._devices() if direct.returncode==0 else []
+            direct_ok=any(d["serial"].startswith(host+":5555") for d in devices)
+            if direct_ok:
+                return self._json(200,{"ok":True,"output":direct_output,"devices":devices,"mode":"legacy-tcpip"})
+            return self._json(400,{"ok":False,"error":"TV ka Wireless Debugging service nahi mila aur legacy ADB port 5555 bhi connect nahi hua. TV par Network/Wireless debugging ON karein. "+direct_output+" "+last_error})
         result=adb("connect",endpoint,timeout=15)
         output=(result.stdout+result.stderr).strip()
         ok=result.returncode==0 and ("connected" in output.lower() or "already connected" in output.lower())
@@ -86,6 +94,32 @@ class Handler(BaseHTTPRequestHandler):
                         bits=line.split()
                         services.append({"service":bits[0],"instance":bits[1] if len(bits)>1 else "",
                                          "endpoint":bits[-1] if ":" in bits[-1] else ""})
+                # Also find older Android TV ADB-over-Wi-Fi devices used by classic
+                # scrcpy workflows (host:5555). Scan the PC's local /24 in parallel.
+                local_ip=""
+                probe=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+                try:
+                    probe.connect(("192.0.2.1",80))
+                    local_ip=probe.getsockname()[0]
+                except OSError:
+                    pass
+                finally:
+                    probe.close()
+                if local_ip and not local_ip.startswith("127."):
+                    network=ipaddress.ip_network(local_ip+"/24",strict=False)
+                    from concurrent.futures import ThreadPoolExecutor
+                    def check_adb_port(addr):
+                        host=str(addr)
+                        try:
+                            with socket.create_connection((host,5555),timeout=0.35):
+                                return host
+                        except OSError:
+                            return None
+                    with ThreadPoolExecutor(max_workers=96) as pool:
+                        for host in pool.map(check_adb_port,network.hosts()):
+                            if host:
+                                services.append({"service":"ADB TCP/IP :5555","instance":"Android TV / network ADB",
+                                                 "endpoint":host+":5555"})
                 return self._json(200,{"ok":p.returncode==0,"services":services,"raw":p.stderr.strip() if p.returncode else ""})
             if self.path == "/screenshot":
                 p=subprocess.run(["adb","exec-out","screencap","-p"],capture_output=True,timeout=8)
