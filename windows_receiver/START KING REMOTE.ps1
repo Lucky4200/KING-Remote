@@ -52,9 +52,13 @@ if (-not $adbCommand) {
     Write-Host "Android TV support ke liye official ADB download ho raha hai..." -ForegroundColor Yellow
     $zip = Join-Path $env:TEMP "king-remote-platform-tools.zip"
     New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
-    Invoke-WebRequest "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile $zip
-    Expand-Archive -LiteralPath $zip -DestinationPath $toolsDir -Force
-    Remove-Item $zip -Force
+    try {
+      Invoke-WebRequest "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile $zip
+      Expand-Archive -LiteralPath $zip -DestinationPath $toolsDir -Force
+      Remove-Item $zip -Force
+    } catch {
+      Write-Host "ADB download fail hua. PC remote phir bhi chalega; Android TV ke liye internet ke sath launcher dobara chalayein." -ForegroundColor Yellow
+    }
   }
   if (Test-Path $adbExe) {
     $env:PATH = (Split-Path $adbExe) + ";" + $env:PATH
