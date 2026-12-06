@@ -77,7 +77,7 @@ private fun RemoteHome() {
                 val result = withContext(Dispatchers.IO) { request(address, token, path, "POST", body).toString(Charsets.UTF_8) }
                 status = result
                 if (path == "/connect_auto" || path == "/pair_auto" || path == "/connect") {
-                    tvConnected = result.contains("\"ok\":true")
+                    tvConnected = org.json.JSONObject(result).optBoolean("ok", false)
                 }
             } catch (e: Exception) {
                 status = e.message ?: "Request failed"
@@ -106,9 +106,9 @@ private fun RemoteHome() {
                             val item = services.optJSONObject(i) ?: continue
                             val endpoint = item.optString("endpoint")
                             val service = item.optString("service")
-                            if (endpoint.isNotBlank()) {
+                            if (endpoint.isNotBlank() && (service.contains("_adb-tls-connect._tcp") || service.contains("_adb-tls-pairing._tcp"))) {
                                 val host = endpoint.substringBeforeLast(":")
-                                if (found.none { it.first == host }) found.add(host to service)
+                                if (host.isNotBlank() && found.none { it.first == host }) found.add(host to service)
                             }
                         }
                     }
@@ -148,7 +148,7 @@ private fun RemoteHome() {
                 withContext(Dispatchers.IO) {
                     request(address, token, "/key", "POST", "{\"key\":\"$key\"}")
                 }
-            } catch (e: Exception) { status = e.message ?: "Command failed"; connected = false }
+            } catch (e: Exception) { status = e.message ?: "TV command failed"; tvConnected = false }
         }
     }
 
@@ -243,11 +243,11 @@ private fun RemoteHome() {
             }
         }
         Button(enabled = connected && tvHost.isNotBlank(), onClick = {
-            bridgePost("/connect_auto", "{\"host\":\""+tvHost.trim()+"\"}")
+            bridgePost("/connect_auto", org.json.JSONObject().put("host", tvHost.trim()).toString())
         }, modifier = Modifier.fillMaxWidth()) { Text("Connect TV") }
         OutlinedTextField(pairingCode, { pairingCode = it }, Modifier.fillMaxWidth(), label = { Text("First-time pairing code (sirf pehli dafa)") }, singleLine = true)
         OutlinedButton(enabled = connected && tvHost.isNotBlank() && pairingCode.isNotBlank(), onClick = {
-            bridgePost("/pair_auto", "{\"host\":\""+tvHost+"\",\"code\":\""+pairingCode+"\"}")
+            bridgePost("/pair_auto", org.json.JSONObject().put("host", tvHost.trim()).put("code", pairingCode.trim()).toString())
             pairingCode = ""
         }, modifier = Modifier.fillMaxWidth()) { Text("First-time Pair & Connect") }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
