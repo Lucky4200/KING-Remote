@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "KING Remote"
-include(":app")
+include(":app", ":tvreceiver")
