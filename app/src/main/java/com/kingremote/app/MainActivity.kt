@@ -24,6 +24,8 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
+data class TvCandidate(val host: String, val port: Int, val kind: String, val label: String)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +61,8 @@ private fun RemoteHome() {
     var token by rememberSaveable { mutableStateOf("") }
     var tvHost by rememberSaveable { mutableStateOf("") }
     var pairingCode by rememberSaveable { mutableStateOf("") }
+    val tvCandidates = remember { mutableStateListOf<TvCandidate>() }
+    var scanning by remember { mutableStateOf(false) }
     var status by rememberSaveable { mutableStateOf("Enter your Windows PC address and receiver token.") }
     var connected by rememberSaveable { mutableStateOf(false) }
     var tvConnected by rememberSaveable { mutableStateOf(false) }
@@ -75,12 +79,12 @@ private fun RemoteHome() {
             try {
                 val result = withContext(Dispatchers.IO) { request(address, token, path, "POST", body).toString(Charsets.UTF_8) }
                 status = result
-                if (path == "/connect_auto" || path == "/pair_auto" || path == "/connect") {
+                if (path == "/connect_auto" || path == "/pair_auto" || path == "/connect" || path == "/connect_service" || path == "/pair_service") {
                     tvConnected = result.contains("\"ok\":true")
                 }
             } catch (e: Exception) {
                 status = e.message ?: "Request failed"
-                if (path == "/connect_auto" || path == "/pair_auto" || path == "/connect") tvConnected = false
+                if (path == "/connect_auto" || path == "/pair_auto" || path == "/connect" || path == "/connect_service" || path == "/pair_service") tvConnected = false
             }
         }
     }
@@ -91,6 +95,31 @@ private fun RemoteHome() {
             catch (e: Exception) { status = e.message ?: "Discovery failed" }
         }
     }
+
+    fun scanTvs() {
+        if (!connected || scanning) return
+        scanning = true
+        tvCandidates.clear()
+        status = "Scanning your Wi-Fi network for Android TVs…"
+        scope.launch {
+            try {
+                val raw = withContext(Dispatchers.IO) { request(address, token, "/scan").toString(Charsets.UTF_8) }
+                val json = org.json.JSONObject(raw)
+                val list = json.optJSONArray("devices") ?: org.json.JSONArray()
+                for (i in 0 until list.length()) {
+                    val item = list.getJSONObject(i)
+                    tvCandidates.add(TvCandidate(item.optString("host"), item.optInt("port"),
+                        item.optString("kind"), item.optString("label")))
+                }
+                status = if (tvCandidates.isEmpty())
+                    "No ADB TV found. On TV, enable Wireless debugging and keep its pairing screen open, then scan again."
+                else "Found ${tvCandidates.size} ADB endpoint(s). Choose Connect or Pair."
+            } catch (e: Exception) {
+                status = "Scan failed: " + (e.message ?: "Receiver unavailable")
+            } finally { scanning = false }
+        }
+    }
+
     fun pcMove(dx: Int, dy: Int) {
         bridgePost("/pc/mouse", """{"dx":$dx,"dy":$dy}""")
     }
@@ -201,8 +230,34 @@ private fun RemoteHome() {
         }
         if (selectedMode == "TV") {
         Text("Android TV Setup", style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(tvHost, { tvHost = it }, Modifier.fillMaxWidth(), label = { Text("TV IP address") }, singleLine = true)
-        Text("TV ka IP address enter karein. Ports automatic find honge.", style = MaterialTheme.typography.bodySmall)
+
+        Button(enabled = connected && !scanning, onClick = { scanTvs() }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (scanning) "Scanning Wi-Fi…" else "Scan for TVs automatically")
+        }
+        if (tvCandidates.isNotEmpty()) {
+            Text("Discovered devices", style = MaterialTheme.typography.titleMedium)
+            tvCandidates.forEach { candidate ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(candidate.host + ":" + candidate.port, style = MaterialTheme.typography.titleMedium)
+                        Text(candidate.label + " • " + candidate.kind, style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(enabled = connected && candidate.kind != "pair", modifier = Modifier.weight(1f), onClick = {
+                                bridgePost("/connect_service", """{"host":"${candidate.host}","port":${candidate.port}}""")
+                            }) { Text("Connect") }
+                            OutlinedButton(enabled = connected && candidate.kind == "pair" && pairingCode.isNotBlank(),
+                                modifier = Modifier.weight(1f), onClick = {
+                                    bridgePost("/pair_service", """{"host":"${candidate.host}","port":${candidate.port},"code":"${pairingCode}"}""")
+                                    pairingCode = ""
+                                }) { Text("Pair") }
+                        }
+                    }
+                }
+            }
+        }
+
+        OutlinedTextField(tvHost, { tvHost = it }, Modifier.fillMaxWidth(), label = { Text("TV IP address (manual fallback)") }, singleLine = true)
+        Text("Scan finds Wireless Debugging services and legacy ADB devices. Pairing service ke liye TV ka code enter karein.", style = MaterialTheme.typography.bodySmall)
         Button(enabled = connected && tvHost.isNotBlank(), onClick = {
             bridgePost("/connect_auto", "{\"host\":\""+tvHost+"\"}")
         }, modifier = Modifier.fillMaxWidth()) { Text("Connect TV") }
