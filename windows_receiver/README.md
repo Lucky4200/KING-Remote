@@ -13,7 +13,10 @@ The launcher finds Python, installs the small required packages, and starts the 
 - The TV and PC must be on the same Wi-Fi.
 - Android TV must support **Developer options → Wireless debugging**.
 - First-time Android TV pairing still requires the pairing code shown by the TV. This is an Android security requirement, not an app setting we can silently bypass.
-- Install Android SDK Platform Tools (ADB) on the PC and make sure `adb.exe` is available on PATH. Then use the TV pairing section in the app.
+- The easy-start launcher downloads Google's official Android Platform Tools (ADB) automatically when they are missing.
+- On the TV, open **Settings → Developer options → Wireless debugging** and turn it ON. Keep the TV and PC on the same Wi-Fi.
+- In the app, tap **Scan for TVs automatically**. Tap **Pair** beside the pairing service and enter the code shown by the TV. Then tap **Connect** beside the connect service.
+- Manual fallback: enter the exact **IP address and port** shown on the TV's Wireless debugging screen (for example `192.168.1.25:37123`). IP only uses legacy port 5555 and works only if the TV has legacy ADB TCP enabled.
 
 ## Android phone control
 Controlling one Android phone from another needs a receiver service on the target phone and the target user must explicitly enable Android Accessibility permission. This is not yet implemented in this build.
