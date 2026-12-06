@@ -2,9 +2,9 @@ name: Android APK
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ main, develop, king-remote-scrcpy-upgrade ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, develop ]
   workflow_dispatch:
 
 permissions:
@@ -36,22 +36,34 @@ jobs:
       - name: Validate Windows receiver syntax
         run: python -m py_compile windows_receiver/king_remote_receiver.py
 
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug
+
       - name: Build signed release APK
         run: gradle --no-daemon :app:assembleRelease
 
-      - name: Verify APK exists and is signed
+      - name: Verify APKs exist and release is signed
         shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/release/app-release.apk"
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
           APK_SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          test -s "$APK"
+          test -s "$DEBUG_APK"
+          test -s "$RELEASE_APK"
           test -x "$APK_SIGNER"
-          "$APK_SIGNER" verify --verbose "$APK"
+          "$APK_SIGNER" verify --verbose "$RELEASE_APK"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: KING-Remote-v0.2.0-release
+          name: KING-Remote-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KING-Remote-release
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
