@@ -32,19 +32,32 @@ class Handler(BaseHTTPRequestHandler):
                 rows.append({"serial":bits[0],"details":" ".join(bits[2:])})
         return rows
     def _connect_auto(self, host):
-        services=adb("mdns","services",timeout=10)
+        # Pairing can cause the connect service to appear a moment later.
         endpoint=""
-        for line in services.stdout.splitlines():
-            if "_adb-tls-connect._tcp" in line:
-                candidate=line.split()[-1]
-                if candidate.startswith(host+":"):
-                    endpoint=candidate; break
+        last_error=""
+        for attempt in range(8):
+            services=adb("mdns","services",timeout=10)
+            last_error=(services.stderr or "").strip()
+            for line in services.stdout.splitlines():
+                bits=line.split()
+                if len(bits)>=2 and "_adb-tls-connect._tcp" in bits[0]:
+                    candidate=bits[-1]
+                    if candidate.startswith(host+":"):
+                        endpoint=candidate
+                        break
+            if endpoint:
+                break
+            if attempt < 7:
+                import time
+                time.sleep(1)
         if not endpoint:
-            return self._json(400,{"ok":False,"error":"TV ka connect service nahi mila. Pehli dafa pairing code se Pair & Connect karein."})
+            return self._json(400,{"ok":False,"error":"TV ka ADB connect service nahi mila. TV par Wireless Debugging ON rakhein, phir Pair & Connect dobara karein. "+last_error})
         result=adb("connect",endpoint,timeout=15)
         output=(result.stdout+result.stderr).strip()
         ok=result.returncode==0 and ("connected" in output.lower() or "already connected" in output.lower())
-        return self._json(200 if ok else 400,{"ok":ok,"output":output,"devices":self._devices() if ok else []})
+        devices=self._devices() if ok else []
+        ok=ok and any(d["serial"].startswith(host+":") for d in devices)
+        return self._json(200 if ok else 400,{"ok":ok,"output":output,"devices":devices})
 
     def do_GET(self):
         if not self._authorized(): return self._json(401,{"ok":False,"error":"Unauthorized"})
@@ -133,7 +146,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/pair_auto":
                 host=str(body.get("host","")).strip()
                 code=str(body.get("code","")).strip()
-                if not host or not code.isdigit() or len(code)>12:
+                try: ipaddress.ip_address(host)
+                except ValueError: return self._json(400,{"ok":False,"error":"Valid TV IP address required."})
+                if not code.isdigit() or len(code)>12:
                     return self._json(400,{"ok":False,"error":"TV IP aur TV par dikhaya gaya numeric pairing code enter karein."})
                 services=adb("mdns","services",timeout=10)
                 pairing_endpoint=""
@@ -150,7 +165,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._connect_auto(host)
             if self.path == "/connect_auto":
                 host=str(body.get("host","")).strip()
-                if not host: return self._json(400,{"ok":False,"error":"TV IP address required."})
+                try: ipaddress.ip_address(host)
+                except ValueError: return self._json(400,{"ok":False,"error":"Valid TV IP address required."})
                 return self._connect_auto(host)
             if self.path == "/connect":
                 host=str(body.get("host","")).strip(); port=int(body.get("port",5555))
