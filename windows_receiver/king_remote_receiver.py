@@ -2,7 +2,7 @@
 """KING Remote receiver with Android TV Remote protocol v2; TV control does not use ADB."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import argparse, json, os, subprocess, secrets, ipaddress, socket, io, shutil
-from tvremote import call as tv_call, discover as tv_discover, pair as tv_pair, connect as tv_connect, send_key as tv_send_key
+from tvremote import call as tv_call, discover as tv_discover, pair as tv_pair, start_pairing as tv_start_pairing, connect as tv_connect, send_key as tv_send_key
 
 KEYS = {"UP":19,"DOWN":20,"LEFT":21,"RIGHT":22,"OK":23,"BACK":4,"HOME":3,"MENU":82,
         "VOLUME_UP":24,"VOLUME_DOWN":25,"MUTE":164,"PLAY_PAUSE":85,"POWER":26,"ENTER":66}
@@ -146,6 +146,12 @@ class Handler(BaseHTTPRequestHandler):
                 elif action=="restart": subprocess.run(["shutdown","/r","/t","0"],timeout=5)
                 else: return self._json(400,{"ok":False,"error":"Unsupported PC action"})
                 return self._json(200,{"ok":True,"action":action})
+            if self.path == "/pair_start":
+                host=str(body.get("host","")).strip()
+                try: ipaddress.ip_address(host)
+                except ValueError: return self._json(400,{"ok":False,"error":"Valid TV IP address required."})
+                result=tv_call(tv_start_pairing(host), timeout=25)
+                return self._json(200,result)
             if self.path == "/pair_auto":
                 host=str(body.get("host","")).strip()
                 code=str(body.get("code","")).strip()
