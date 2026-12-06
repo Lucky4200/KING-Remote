@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""KING Remote Windows ADB bridge. Python 3.10+, Android platform-tools required."""
+"""KING Remote receiver with Android TV Remote protocol v2; TV control does not use ADB."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import argparse, json, os, subprocess, secrets, ipaddress, socket, io, shutil
+from tvremote import call as tv_call, discover as tv_discover, pair as tv_pair, start_pairing as tv_start_pairing, connect as tv_connect, send_key as tv_send_key
 
 KEYS = {"UP":19,"DOWN":20,"LEFT":21,"RIGHT":22,"OK":23,"BACK":4,"HOME":3,"MENU":82,
         "VOLUME_UP":24,"VOLUME_DOWN":25,"MUTE":164,"PLAY_PAUSE":85,"POWER":26,"ENTER":66}
@@ -87,40 +88,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(raw)))
                 self.end_headers(); self.wfile.write(raw); return
             if self.path == "/discover":
-                p=adb("mdns","services",timeout=8)
-                services=[]
-                for line in p.stdout.splitlines():
-                    if "_adb-tls-" in line:
-                        bits=line.split()
-                        services.append({"service":bits[0],"instance":bits[1] if len(bits)>1 else "",
-                                         "endpoint":bits[-1] if ":" in bits[-1] else ""})
-                # Also find older Android TV ADB-over-Wi-Fi devices used by classic
-                # scrcpy workflows (host:5555). Scan the PC's local /24 in parallel.
-                local_ip=""
-                probe=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
-                try:
-                    probe.connect(("192.0.2.1",80))
-                    local_ip=probe.getsockname()[0]
-                except OSError:
-                    pass
-                finally:
-                    probe.close()
-                if local_ip and not local_ip.startswith("127."):
-                    network=ipaddress.ip_network(local_ip+"/24",strict=False)
-                    from concurrent.futures import ThreadPoolExecutor
-                    def check_adb_port(addr):
-                        host=str(addr)
-                        try:
-                            with socket.create_connection((host,5555),timeout=0.35):
-                                return host
-                        except OSError:
-                            return None
-                    with ThreadPoolExecutor(max_workers=96) as pool:
-                        for host in pool.map(check_adb_port,network.hosts()):
-                            if host:
-                                services.append({"service":"ADB TCP/IP :5555","instance":"Android TV / network ADB",
-                                                 "endpoint":host+":5555"})
-                return self._json(200,{"ok":p.returncode==0,"services":services,"raw":p.stderr.strip() if p.returncode else ""})
+                services=tv_call(tv_discover(), timeout=12)
+                return self._json(200,{"ok":True,"services":services,"raw":""})
             if self.path == "/screenshot":
                 p=subprocess.run(["adb","exec-out","screencap","-p"],capture_output=True,timeout=8)
                 if p.returncode: return self._json(502,{"error":p.stderr.decode(errors="replace")})
@@ -177,31 +146,25 @@ class Handler(BaseHTTPRequestHandler):
                 elif action=="restart": subprocess.run(["shutdown","/r","/t","0"],timeout=5)
                 else: return self._json(400,{"ok":False,"error":"Unsupported PC action"})
                 return self._json(200,{"ok":True,"action":action})
+            if self.path == "/pair_start":
+                host=str(body.get("host","")).strip()
+                try: ipaddress.ip_address(host)
+                except ValueError: return self._json(400,{"ok":False,"error":"Valid TV IP address required."})
+                result=tv_call(tv_start_pairing(host), timeout=25)
+                return self._json(200,result)
             if self.path == "/pair_auto":
                 host=str(body.get("host","")).strip()
                 code=str(body.get("code","")).strip()
                 try: ipaddress.ip_address(host)
                 except ValueError: return self._json(400,{"ok":False,"error":"Valid TV IP address required."})
-                if not code.isdigit() or len(code)>12:
-                    return self._json(400,{"ok":False,"error":"TV IP aur TV par dikhaya gaya numeric pairing code enter karein."})
-                services=adb("mdns","services",timeout=10)
-                pairing_endpoint=""
-                for line in services.stdout.splitlines():
-                    if "_adb-tls-pairing._tcp" in line:
-                        endpoint=line.split()[-1]
-                        if endpoint.startswith(host+":"):
-                            pairing_endpoint=endpoint; break
-                if not pairing_endpoint:
-                    return self._json(400,{"ok":False,"error":"TV ka pairing service nahi mila. TV par Wireless debugging ON karein aur same Wi-Fi use karein."})
-                paired=adb("pair",pairing_endpoint,code,timeout=35)
-                if paired.returncode!=0 or "successfully paired" not in (paired.stdout+paired.stderr).lower():
-                    return self._json(400,{"ok":False,"error":(paired.stdout+paired.stderr).strip() or "Pairing failed"})
-                return self._connect_auto(host)
+                result=tv_call(tv_pair(host,code), timeout=60)
+                return self._json(200,result)
             if self.path == "/connect_auto":
                 host=str(body.get("host","")).strip()
                 try: ipaddress.ip_address(host)
                 except ValueError: return self._json(400,{"ok":False,"error":"Valid TV IP address required."})
-                return self._connect_auto(host)
+                result=tv_call(tv_connect(host), timeout=25)
+                return self._json(200,result)
             if self.path == "/connect":
                 host=str(body.get("host","")).strip(); port=int(body.get("port",5555))
                 if not host or not (1<=port<=65535): return self._json(400,{"ok":False,"error":"Invalid TV IP or port."})
@@ -210,9 +173,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200 if ok else 400,{"ok":ok,"output":(p.stdout+p.stderr).strip(),"devices":self._devices()})
             if self.path == "/key":
                 key=str(body.get("key","")).upper()
-                if key not in KEYS: return self._json(400,{"ok":False,"error":"Unsupported key"})
-                p=adb("shell","input","keyevent",str(KEYS[key]),timeout=6)
-                return self._json(200 if p.returncode==0 else 502,{"ok":p.returncode==0,"error":p.stderr.strip()})
+                result=tv_send_key(key)
+                return self._json(200,result)
             if self.path == "/text":
                 value=str(body.get("text",""))
                 if len(value)>300: return self._json(400,{"ok":False,"error":"Text limited to 300 characters."})
@@ -231,8 +193,8 @@ def main():
     server=ThreadingHTTPServer((a.host,a.port),Handler); server.token=token
     print("\nKING Remote ADB bridge ready. Phone URL: http://<PC-LAN-IP>:%d"%a.port)
     print("Access token: "+token)
-    print("On Android TV: enable Developer options > Wireless debugging.")
-    print("Use /discover to list ADB mDNS pairing/connect services; pair using the TV's displayed code.")
+    print("TV control uses Android TV Remote Service; no ADB, USB debugging, or Developer Options required.")
+    print("Scan TVs, then pair once using the PIN shown by Android TV Remote Service.")
     print("Keep the PC and TV on the same private LAN. Never expose port 8765 to the internet.\n")
     try: server.serve_forever()
     except KeyboardInterrupt: print("\nStopping receiver.")

@@ -1,2 +1,4 @@
 pyautogui>=0.9.54
 Pillow>=10.0.0
+androidtvremote2>=0.3.3
+zeroconf>=0.147.0
