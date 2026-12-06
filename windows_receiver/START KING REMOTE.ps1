@@ -42,6 +42,30 @@ if (-not $python) {
   exit 1
 }
 Write-Host "Python mil gaya: $python" -ForegroundColor Green
+
+# Install official Android Platform Tools automatically if ADB is missing.
+$adbCommand = Get-Command adb.exe -ErrorAction SilentlyContinue
+if (-not $adbCommand) {
+  $toolsDir = Join-Path $env:LOCALAPPDATA "KINGRemote\platform-tools"
+  $adbExe = Join-Path $toolsDir "platform-tools\adb.exe"
+  if (-not (Test-Path $adbExe)) {
+    Write-Host "Android TV support ke liye official ADB download ho raha hai..." -ForegroundColor Yellow
+    $zip = Join-Path $env:TEMP "king-remote-platform-tools.zip"
+    New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
+    Invoke-WebRequest "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile $zip
+    Expand-Archive -LiteralPath $zip -DestinationPath $toolsDir -Force
+    Remove-Item $zip -Force
+  }
+  if (Test-Path $adbExe) {
+    $env:PATH = (Split-Path $adbExe) + ";" + $env:PATH
+    Write-Host "ADB ready." -ForegroundColor Green
+  } else {
+    Write-Host "ADB download nahi hua. Android TV features available nahi honge." -ForegroundColor Red
+  }
+} else {
+  Write-Host "ADB mil gaya: $($adbCommand.Source)" -ForegroundColor Green
+}
+
 Write-Host "Required components tayyar ho rahe hain..." -ForegroundColor Yellow
 if ($launcher) { & $python -3 -m pip install -r requirements.txt }
 else { & $python -m pip install -r requirements.txt }
