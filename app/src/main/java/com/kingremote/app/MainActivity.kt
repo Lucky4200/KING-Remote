@@ -261,7 +261,7 @@ private fun RemoteHome() {
             KeyButton("Play / Pause", tvConnected, Modifier.weight(1f)) { send("PLAY_PAUSE") }
             KeyButton("Power", tvConnected, Modifier.weight(1f)) { send("POWER") }
         }
-        Text("Note: Live preview currently refreshes screenshots, not low-latency scrcpy video. Keep the PC and TV on the same trusted Wi-Fi network.", style = MaterialTheme.typography.bodySmall)
+        Text("Keep the PC and TV on the same trusted Wi-Fi network.", style = MaterialTheme.typography.bodySmall)
     }
 }
 
