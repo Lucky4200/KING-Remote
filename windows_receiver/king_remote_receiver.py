@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """KING Remote Windows ADB bridge. Python 3.10+, Android platform-tools required."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import argparse, json, os, subprocess, secrets, ipaddress, socket, io, shutil
+import argparse, json, os, subprocess, secrets, ipaddress, socket, io, shutil, concurrent.futures
 
 KEYS = {"UP":19,"DOWN":20,"LEFT":21,"RIGHT":22,"OK":23,"BACK":4,"HOME":3,"MENU":82,
         "VOLUME_UP":24,"VOLUME_DOWN":25,"MUTE":164,"PLAY_PAUSE":85,"POWER":26,"ENTER":66}
@@ -46,6 +46,47 @@ class Handler(BaseHTTPRequestHandler):
         ok=result.returncode==0 and ("connected" in output.lower() or "already connected" in output.lower())
         return self._json(200 if ok else 400,{"ok":ok,"output":output,"devices":self._devices() if ok else []})
 
+
+    def _scan_tv(self):
+        found = {}
+        services = adb("mdns", "services", timeout=12)
+        for line in services.stdout.splitlines():
+            bits = line.split()
+            if len(bits) < 3 or "_adb-tls-" not in line: continue
+            service = bits[0]
+            endpoint = bits[-1]
+            if ":" not in endpoint: continue
+            host, port = endpoint.rsplit(":", 1)
+            kind = "pair" if "_adb-tls-pairing._tcp" in service else "connect"
+            key = (host, port, kind)
+            found[key] = {"host":host, "port":int(port), "endpoint":endpoint,
+                          "kind":kind, "service":service,
+                          "label":("Pairing service" if kind=="pair" else "Wireless debugging")}
+        # Legacy ADB-over-TCP devices (port 5555). This is a fallback only;
+        # modern Android TV usually requires Wireless Debugging pairing first.
+        try:
+            probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            probe.connect(("192.0.2.1", 9))
+            local_ip = probe.getsockname()[0]
+            probe.close()
+            network = ipaddress.ip_network(local_ip + "/24", strict=False)
+            def check(ip):
+                sock = socket.socket()
+                sock.settimeout(0.22)
+                try:
+                    if sock.connect_ex((str(ip), 5555)) == 0:
+                        return {"host":str(ip), "port":5555, "endpoint":str(ip)+":5555",
+                                "kind":"legacy", "service":"ADB TCP 5555",
+                                "label":"Legacy ADB device"}
+                finally: sock.close()
+                return None
+            with concurrent.futures.ThreadPoolExecutor(max_workers=64) as pool:
+                for item in pool.map(check, list(network.hosts())):
+                    if item: found[(item["host"],"5555","legacy")] = item
+        except Exception:
+            pass
+        return list(found.values()), services.stderr.strip() if services.returncode else ""
+
     def do_GET(self):
         if not self._authorized(): return self._json(401,{"ok":False,"error":"Unauthorized"})
         try:
@@ -65,6 +106,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200); self.send_header("Content-Type","image/png")
                 self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(raw)))
                 self.end_headers(); self.wfile.write(raw); return
+            if self.path == "/scan":
+                devices, error = self._scan_tv()
+                return self._json(200,{"ok":True,"devices":devices,"message":error})
             if self.path == "/discover":
                 p=adb("mdns","services",timeout=8)
                 services=[]
@@ -130,6 +174,33 @@ class Handler(BaseHTTPRequestHandler):
                 elif action=="restart": subprocess.run(["shutdown","/r","/t","0"],timeout=5)
                 else: return self._json(400,{"ok":False,"error":"Unsupported PC action"})
                 return self._json(200,{"ok":True,"action":action})
+            if self.path == "/connect_service":
+                host=str(body.get("host","")).strip()
+                port=int(body.get("port",0))
+                if not host or not (1<=port<=65535): return self._json(400,{"ok":False,"error":"Invalid discovered TV endpoint."})
+                p=adb("connect",f"{host}:{port}",timeout=15)
+                output=(p.stdout+p.stderr).strip()
+                ok=p.returncode==0 and ("connected" in output.lower() or "already connected" in output.lower())
+                return self._json(200 if ok else 400,{"ok":ok,"output":output,"devices":self._devices() if ok else []})
+            if self.path == "/pair_service":
+                host=str(body.get("host","")).strip()
+                port=int(body.get("port",0))
+                code=str(body.get("code","")).strip()
+                if not host or not (1<=port<=65535) or not code.isdigit():
+                    return self._json(400,{"ok":False,"error":"Select a pairing service and enter the code shown on the TV."})
+                paired=adb("pair",f"{host}:{port}",code,timeout=35)
+                output=(paired.stdout+paired.stderr).strip()
+                if paired.returncode!=0 or "successfully paired" not in output.lower():
+                    return self._json(400,{"ok":False,"error":output or "Pairing failed"})
+                devices, _ = self._scan_tv()
+                connect_services=[d for d in devices if d["kind"]=="connect" and d["host"]==host]
+                if not connect_services:
+                    return self._json(200,{"ok":True,"paired":True,"message":"Paired. Scan again and tap the TV connect service."})
+                endpoint=connect_services[0]
+                p=adb("connect",endpoint["endpoint"],timeout=15)
+                result=(p.stdout+p.stderr).strip()
+                ok=p.returncode==0 and ("connected" in result.lower() or "already connected" in result.lower())
+                return self._json(200 if ok else 400,{"ok":ok,"paired":True,"output":result,"devices":self._devices() if ok else []})
             if self.path == "/pair_auto":
                 host=str(body.get("host","")).strip()
                 code=str(body.get("code","")).strip()
