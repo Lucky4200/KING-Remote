@@ -256,8 +256,8 @@ private fun RemoteHome() {
             }
         }
 
-        OutlinedTextField(tvHost, { tvHost = it }, Modifier.fillMaxWidth(), label = { Text("TV IP address (manual fallback)") }, singleLine = true)
-        Text("Scan finds Wireless Debugging services and legacy ADB devices. Pairing service ke liye TV ka code enter karein.", style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(tvHost, { tvHost = it }, Modifier.fillMaxWidth(), label = { Text("TV IP address or IP:PORT (manual fallback)") }, singleLine = true)
+        Text("Modern Android TV: Scan karein, Pairing service par TV code dein, phir Connect karein. Manual mein TV Wireless debugging screen ka IP:PORT likhein; purane ADB devices ke liye sirf IP (port 5555) bhi chalega.", style = MaterialTheme.typography.bodySmall)
         Button(enabled = connected && tvHost.isNotBlank(), onClick = {
             bridgePost("/connect_auto", "{\"host\":\""+tvHost+"\"}")
         }, modifier = Modifier.fillMaxWidth()) { Text("Connect TV") }
