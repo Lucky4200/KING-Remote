@@ -58,6 +58,8 @@ private fun RemoteHome() {
     var address by rememberSaveable { mutableStateOf("http://") }
     var token by rememberSaveable { mutableStateOf("") }
     var tvHost by rememberSaveable { mutableStateOf("") }
+    var scanResults by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var scanning by remember { mutableStateOf(false) }
     var pairingCode by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf("Enter your Windows PC address and receiver token.") }
     var connected by rememberSaveable { mutableStateOf(false) }
@@ -84,10 +86,44 @@ private fun RemoteHome() {
         }
     }
     fun discover() {
-        if (!connected) return
+        if (!connected) {
+            status = "Pehle Windows PC par KING Remote Receiver connect karein."
+            return
+        }
+        scanning = true
+        scanResults = emptyList()
         scope.launch {
-            try { status = withContext(Dispatchers.IO) { request(address, token, "/discover").toString(Charsets.UTF_8) } }
-            catch (e: Exception) { status = e.message ?: "Discovery failed" }
+            try {
+                val raw = withContext(Dispatchers.IO) { request(address, token, "/discover").toString(Charsets.UTF_8) }
+                val json = org.json.JSONObject(raw)
+                if (!json.optBoolean("ok", false)) {
+                    status = json.optString("raw").ifBlank { "TV discovery failed. PC par ADB Platform Tools check karein." }
+                } else {
+                    val services = json.optJSONArray("services")
+                    val found = mutableListOf<Pair<String, String>>()
+                    if (services != null) {
+                        for (i in 0 until services.length()) {
+                            val item = services.optJSONObject(i) ?: continue
+                            val endpoint = item.optString("endpoint")
+                            val service = item.optString("service")
+                            if (endpoint.isNotBlank()) {
+                                val host = endpoint.substringBeforeLast(":")
+                                if (found.none { it.first == host }) found.add(host to service)
+                            }
+                        }
+                    }
+                    scanResults = found
+                    status = if (found.isEmpty()) {
+                        "Koi Android TV nahi mila. TV aur PC same Wi-Fi par hon; TV par Wireless Debugging ON karein."
+                    } else {
+                        "${found.size} TV service(s) mili. Apna TV select karein."
+                    }
+                }
+            } catch (e: Exception) {
+                status = "Scan error: " + (e.message ?: "Discovery failed")
+            } finally {
+                scanning = false
+            }
         }
     }
     fun pcMove(dx: Int, dy: Int) {
@@ -194,9 +230,20 @@ private fun RemoteHome() {
 
         Text("TV Wireless Debugging", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(tvHost, { tvHost = it }, Modifier.fillMaxWidth(), label = { Text("TV IP address") }, singleLine = true)
-        Text("TV ka IP address enter karein. Ports automatic find honge.", style = MaterialTheme.typography.bodySmall)
+        Text("TV aur PC same Wi-Fi par rakhein. TV par Developer options > Wireless debugging ON karein.", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(enabled = connected && !scanning, onClick = { discover() }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (scanning) "Scanning network…" else "Scan TVs on Wi-Fi")
+        }
+        if (scanResults.isNotEmpty()) {
+            Text("Discovered TVs", style = MaterialTheme.typography.titleSmall)
+            scanResults.forEach { (host, service) ->
+                OutlinedButton(onClick = { tvHost = host }, modifier = Modifier.fillMaxWidth()) {
+                    Text("$host  •  $service")
+                }
+            }
+        }
         Button(enabled = connected && tvHost.isNotBlank(), onClick = {
-            bridgePost("/connect_auto", "{\"host\":\""+tvHost+"\"}")
+            bridgePost("/connect_auto", "{\\"host\\":\\""+tvHost.trim()+"\\"}")
         }, modifier = Modifier.fillMaxWidth()) { Text("Connect TV") }
         OutlinedTextField(pairingCode, { pairingCode = it }, Modifier.fillMaxWidth(), label = { Text("First-time pairing code (sirf pehli dafa)") }, singleLine = true)
         OutlinedButton(enabled = connected && tvHost.isNotBlank() && pairingCode.isNotBlank(), onClick = {
