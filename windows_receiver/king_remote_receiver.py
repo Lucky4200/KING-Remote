@@ -133,12 +133,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized(): return self._json(401,{"ok":False,"error":"Unauthorized"})
         try:
             body=self._body()
-            if self.path == "/pc/mouse_abs":
+            if self.path == "/pc/tap":
                 import pyautogui
                 width, height = pyautogui.size()
                 x = max(0, min(width - 1, int(float(body.get("x", 0)) * width)))
                 y = max(0, min(height - 1, int(float(body.get("y", 0)) * height)))
-                pyautogui.moveTo(x, y, duration=0)
+                pyautogui.click(x=x, y=y)
                 return self._json(200, {"ok": True, "x": x, "y": y})
             if self.path == "/pc/mouse":
                 import pyautogui
