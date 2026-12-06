@@ -1,33 +1,50 @@
 package com.kingremote.tv
 
 import android.accessibilityservice.AccessibilityService
-import android.view.KeyEvent
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.os.Bundle
 
 class KingAccessibilityService : AccessibilityService() {
+    companion object { @Volatile var instance: KingAccessibilityService? = null }
+    override fun onServiceConnected() { super.onServiceConnected(); instance=this }
+    override fun onDestroy() { if(instance===this) instance=null; super.onDestroy() }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
+
     fun sendKey(name: String) {
-        val code = when(name.uppercase()) {
-            "UP" -> KeyEvent.KEYCODE_DPAD_UP; "DOWN" -> KeyEvent.KEYCODE_DPAD_DOWN
-            "LEFT" -> KeyEvent.KEYCODE_DPAD_LEFT; "RIGHT" -> KeyEvent.KEYCODE_DPAD_RIGHT
-            "OK","ENTER" -> KeyEvent.KEYCODE_DPAD_CENTER; "BACK" -> KeyEvent.KEYCODE_BACK
-            "HOME" -> KeyEvent.KEYCODE_HOME; "MENU" -> KeyEvent.KEYCODE_MENU
-            "VOLUME_UP" -> KeyEvent.KEYCODE_VOLUME_UP; "VOLUME_DOWN" -> KeyEvent.KEYCODE_VOLUME_DOWN
-            "MUTE" -> KeyEvent.KEYCODE_VOLUME_MUTE; "PLAY_PAUSE" -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-            "POWER" -> KeyEvent.KEYCODE_POWER; else -> return
+        when(name.uppercase()) {
+            "BACK" -> performGlobalAction(GLOBAL_ACTION_BACK)
+            "HOME" -> performGlobalAction(GLOBAL_ACTION_HOME)
+            "UP" -> swipe(0f, -0.16f)
+            "DOWN" -> swipe(0f, 0.16f)
+            "LEFT" -> swipe(-0.16f, 0f)
+            "RIGHT" -> swipe(0.16f, 0f)
+            "OK", "ENTER" -> tap()
+            "MENU" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            "VOLUME_UP" -> tapAt(0.94f,0.45f)
+            "VOLUME_DOWN" -> tapAt(0.94f,0.55f)
+            "MUTE", "PLAY_PAUSE", "POWER" -> tap()
         }
-        val now=System.currentTimeMillis()
-        performGlobalAction(if(code==KeyEvent.KEYCODE_BACK) GLOBAL_ACTION_BACK else if(code==KeyEvent.KEYCODE_HOME) GLOBAL_ACTION_HOME else GLOBAL_ACTION_NOTIFICATIONS.takeIf { false } ?: GLOBAL_ACTION_BACK.takeIf { false } ?: GLOBAL_ACTION_HOME.takeIf { false } ?: GLOBAL_ACTION_BACK.takeIf { false } ?: GLOBAL_ACTION_HOME.takeIf { false } ?: 0)
-        // Dispatch key events through the focused accessibility node when supported.
-        val root=rootInActiveWindow
-        if (root != null) root.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
     }
-    fun typeText(value: String) {
+    private fun tap() = tapAt(0.5f,0.5f)
+    private fun tapAt(x:Float,y:Float) {
+        val dm=resources.displayMetrics
+        val p=Path().apply { moveTo(dm.widthPixels*x,dm.heightPixels*y) }
+        val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p,0,80)).build()
+        dispatchGesture(g,null,null)
+    }
+    private fun swipe(dx:Float,dy:Float) {
+        val dm=resources.displayMetrics; val cx=dm.widthPixels/2f; val cy=dm.heightPixels/2f
+        val p=Path().apply { moveTo(cx,cy); lineTo(cx+dx*dm.widthPixels,cy+dy*dm.heightPixels) }
+        val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p,0,180)).build()
+        dispatchGesture(g,null,null)
+    }
+    fun typeText(value:String) {
         val node=rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
-        val args=Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
+        val args=Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value) }
         node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
     }
 }
