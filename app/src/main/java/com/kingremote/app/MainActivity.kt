@@ -5,11 +5,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -97,7 +94,7 @@ private fun RemoteHome() {
                 val raw = withContext(Dispatchers.IO) { request(address, token, "/discover").toString(Charsets.UTF_8) }
                 val json = org.json.JSONObject(raw)
                 if (!json.optBoolean("ok", false)) {
-                    status = json.optString("raw").ifBlank { "TV discovery failed. PC par ADB Platform Tools check karein." }
+                    status = json.optString("raw").ifBlank { "TV scan failed. Phone aur PC ko same Wi-Fi par rakhein." }
                 } else {
                     val services = json.optJSONArray("services")
                     val found = mutableListOf<Pair<String, String>>()
@@ -106,7 +103,7 @@ private fun RemoteHome() {
                             val item = services.optJSONObject(i) ?: continue
                             val endpoint = item.optString("endpoint")
                             val service = item.optString("service")
-                            if (endpoint.isNotBlank() && (service.contains("_adb-tls-connect._tcp") || service.contains("_adb-tls-pairing._tcp") || service.contains("TCP/IP"))) {
+                            if (endpoint.isNotBlank() && (service.contains("_adb-tls-connect._tcp") || service.contains("_adb-tls-pairing._tcp") || service.contains("TCP/IP") || service.contains("Android TV Remote Service"))) {
                                 val host = endpoint.substringBeforeLast(":")
                                 if (host.isNotBlank() && found.none { it.first == host }) found.add(host to service)
                             }
@@ -114,7 +111,7 @@ private fun RemoteHome() {
                     }
                     scanResults = found
                     status = if (found.isEmpty()) {
-                        "Koi Android TV nahi mila. TV aur PC same Wi-Fi par hon; TV par Wireless Debugging ON karein."
+                        "Koi compatible Android TV nahi mila. TV par Android TV Remote Service available hona chahiye aur dono same Wi-Fi par hon."
                     } else {
                         "${found.size} TV service(s) mili. Apna TV select karein."
                     }
@@ -149,16 +146,6 @@ private fun RemoteHome() {
                     request(address, token, "/key", "POST", "{\"key\":\"$key\"}")
                 }
             } catch (e: Exception) { status = e.message ?: "TV command failed"; tvConnected = false }
-        }
-    }
-
-    LaunchedEffect(tvConnected, address, token) {
-        while (tvConnected) {
-            try {
-                val bytes = withContext(Dispatchers.IO) { request(address, token, "/screenshot") }
-                screen = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            } catch (e: Exception) { status = "Screen preview: " + (e.message ?: "unavailable"); delay(1200) }
-            delay(900)
         }
     }
 
@@ -228,9 +215,9 @@ private fun RemoteHome() {
         OutlinedButton(enabled = connected, onClick = { refreshPcScreen() }, modifier = Modifier.fillMaxWidth()) { Text("Refresh PC Screen") }
         pcScreen?.let { Image(it.asImageBitmap(), contentDescription = "Windows PC screenshot", modifier = Modifier.fillMaxWidth().height(190.dp)) }
 
-        Text("TV Wireless Debugging", style = MaterialTheme.typography.titleMedium)
+        Text("Android TV Remote — No Debugging", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(tvHost, { tvHost = it }, Modifier.fillMaxWidth(), label = { Text("TV IP address") }, singleLine = true)
-        Text("TV aur PC same Wi-Fi par rakhein. TV par Developer options > Wireless debugging ON karein.", style = MaterialTheme.typography.bodySmall)
+        Text("TV aur PC same Wi-Fi par rakhein. USB debugging, Wireless debugging ya Developer Options ki zaroorat nahi.", style = MaterialTheme.typography.bodySmall)
         OutlinedButton(enabled = connected && !scanning, onClick = { discover() }, modifier = Modifier.fillMaxWidth()) {
             Text(if (scanning) "Scanning network…" else "Scan TVs on Wi-Fi")
         }
@@ -245,18 +232,12 @@ private fun RemoteHome() {
         Button(enabled = connected && tvHost.isNotBlank(), onClick = {
             bridgePost("/connect_auto", org.json.JSONObject().put("host", tvHost.trim()).toString())
         }, modifier = Modifier.fillMaxWidth()) { Text("Connect TV") }
-        OutlinedTextField(pairingCode, { pairingCode = it }, Modifier.fillMaxWidth(), label = { Text("First-time pairing code (sirf pehli dafa)") }, singleLine = true)
+        OutlinedTextField(pairingCode, { pairingCode = it }, Modifier.fillMaxWidth(), label = { Text("TV screen par aane wala PIN (sirf pehli dafa)") }, singleLine = true)
         OutlinedButton(enabled = connected && tvHost.isNotBlank() && pairingCode.isNotBlank(), onClick = {
             bridgePost("/pair_auto", org.json.JSONObject().put("host", tvHost.trim()).put("code", pairingCode.trim()).toString())
             pairingCode = ""
-        }, modifier = Modifier.fillMaxWidth()) { Text("First-time Pair & Connect") }
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-            Box(Modifier.fillMaxWidth().height(190.dp).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                val bmp = screen
-                if (bmp != null) Image(bmp.asImageBitmap(), contentDescription = "Android TV live screen preview", modifier = Modifier.fillMaxSize())
-                else Text("TV screen preview appears here after connection.")
-            }
-        }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Pair Once & Connect") }
+        Text("TV screen preview is not provided by this remote protocol. All remote buttons work without debugging.", style = MaterialTheme.typography.bodySmall)
         Text("Remote control", style = MaterialTheme.typography.titleLarge)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { KeyButton("▲", tvConnected) { send("UP") } }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
