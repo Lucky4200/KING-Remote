@@ -243,7 +243,7 @@ private fun RemoteHome() {
             }
         }
         Button(enabled = connected && tvHost.isNotBlank(), onClick = {
-            bridgePost("/connect_auto", "{\\"host\\":\\""+tvHost.trim()+"\\"}")
+            bridgePost("/connect_auto", "{\"host\":\""+tvHost.trim()+"\"}")
         }, modifier = Modifier.fillMaxWidth()) { Text("Connect TV") }
         OutlinedTextField(pairingCode, { pairingCode = it }, Modifier.fillMaxWidth(), label = { Text("First-time pairing code (sirf pehli dafa)") }, singleLine = true)
         OutlinedButton(enabled = connected && tvHost.isNotBlank() && pairingCode.isNotBlank(), onClick = {
