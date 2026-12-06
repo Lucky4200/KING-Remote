@@ -19,6 +19,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -146,6 +149,9 @@ private fun RemoteHome() {
     fun pcMove(dx: Int, dy: Int) {
         bridgePost("/pc/mouse", """{"dx":$dx,"dy":$dy}""")
     }
+    fun pcTap(x: Float, y: Float) {
+        bridgePost("/pc/tap", org.json.JSONObject().put("x", x.coerceIn(0f, 1f)).put("y", y.coerceIn(0f, 1f)).toString())
+    }
     fun pcAction(action: String) {
         bridgePost("/pc/action", """{"action":"$action"}""")
     }
@@ -176,6 +182,15 @@ private fun RemoteHome() {
                 screen = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             } catch (e: Exception) { status = "Screen preview: " + (e.message ?: "unavailable"); delay(1200) }
             delay(900)
+        }
+    }
+    LaunchedEffect(connected, address, token) {
+        while (connected) {
+            try {
+                val bytes = withContext(Dispatchers.IO) { request(address, token, "/pc/screenshot") }
+                pcScreen = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            } catch (_: Exception) { }
+            delay(650)
         }
     }
 
@@ -229,7 +244,7 @@ private fun RemoteHome() {
         }
         if (selectedDevice == "PC" && selectedTab == "CONNECT") {
         OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Windows PC URL (http://192.168.x.x:8765)") }, singleLine = true)
-        OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Receiver access token") }, singleLine = true)
+        OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("6-digit PC connection PIN") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(enabled = !busy && address.startsWith("http") && token.isNotBlank(), onClick = {
                 busy = true
@@ -289,7 +304,16 @@ private fun RemoteHome() {
             KeyButton("Shutdown", connected, Modifier.weight(1f)) { pcAction("shutdown") }
         }
         OutlinedButton(enabled = connected, onClick = { refreshPcScreen() }, modifier = Modifier.fillMaxWidth()) { Text("Refresh PC Screen") }
-        pcScreen?.let { Image(it.asImageBitmap(), contentDescription = "Windows PC screenshot", modifier = Modifier.fillMaxWidth().height(190.dp)) }
+        pcScreen?.let { bmp ->
+            Image(
+                bmp.asImageBitmap(),
+                contentDescription = "Windows PC live screen - tap to click",
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.fillMaxWidth().height(220.dp).pointerInput(bmp.width, bmp.height) {
+                    detectTapGestures { point -> pcTap(point.x / size.width, point.y / size.height) }
+                }
+            )
+        }
 
         }
         if (selectedDevice == "TV" && selectedTab == "CONNECT") {
