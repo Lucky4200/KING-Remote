@@ -370,7 +370,6 @@ private fun RemoteHome() {
         }
         Text("Note: TV preview is currently screenshot-based through the Windows ADB bridge; native low-latency scrcpy streaming is not yet enabled.", style = MaterialTheme.typography.bodySmall)
         }
-        }
 
     }
 }
