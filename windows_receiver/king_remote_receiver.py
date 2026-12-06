@@ -32,19 +32,26 @@ class Handler(BaseHTTPRequestHandler):
                 rows.append({"serial":bits[0],"details":" ".join(bits[2:])})
         return rows
     def _connect_auto(self, host):
-        services=adb("mdns","services",timeout=10)
-        endpoint=""
-        for line in services.stdout.splitlines():
-            if "_adb-tls-connect._tcp" in line:
-                candidate=line.split()[-1]
-                if candidate.startswith(host+":"):
-                    endpoint=candidate; break
+        # Accept either a plain IP or IP:port from the TV Wireless debugging screen.
+        host = host.strip()
+        explicit_endpoint = host if host.count(":") == 1 and host.rsplit(":", 1)[1].isdigit() else ""
+        plain_host = host.rsplit(":", 1)[0] if explicit_endpoint else host
+        endpoint = explicit_endpoint
         if not endpoint:
-            return self._json(400,{"ok":False,"error":"TV ka connect service nahi mila. Pehli dafa pairing code se Pair & Connect karein."})
-        result=adb("connect",endpoint,timeout=15)
+            services=adb("mdns","services",timeout=10)
+            for line in services.stdout.splitlines():
+                if "_adb-tls-connect._tcp" in line and line.split()[-1].startswith(plain_host+":"):
+                    endpoint=line.split()[-1]; break
+        # Legacy ADB TCP uses 5555. Modern Wireless debugging uses the
+        # separate IP:port shown on the TV; users can enter that exact endpoint.
+        if not endpoint:
+            endpoint = plain_host + ":5555"
+        result=adb("connect",endpoint,timeout=18)
         output=(result.stdout+result.stderr).strip()
         ok=result.returncode==0 and ("connected" in output.lower() or "already connected" in output.lower())
-        return self._json(200 if ok else 400,{"ok":ok,"output":output,"devices":self._devices() if ok else []})
+        if not ok and not output:
+            output="ADB could not connect. Check TV Wireless debugging, same Wi-Fi, and the port shown on the TV."
+        return self._json(200 if ok else 400,{"ok":ok,"endpoint":endpoint,"output":output,"devices":self._devices() if ok else []})
 
 
     def _scan_tv(self):
@@ -53,7 +60,8 @@ class Handler(BaseHTTPRequestHandler):
         for line in services.stdout.splitlines():
             bits = line.split()
             if len(bits) < 3 or "_adb-tls-" not in line: continue
-            service = bits[0]
+            service = next((part for part in bits if "_adb-tls-" in part), "")
+            if not service: continue
             endpoint = bits[-1]
             if ":" not in endpoint: continue
             host, port = endpoint.rsplit(":", 1)
@@ -115,7 +123,8 @@ class Handler(BaseHTTPRequestHandler):
                 for line in p.stdout.splitlines():
                     if "_adb-tls-" in line:
                         bits=line.split()
-                        services.append({"service":bits[0],"instance":bits[1] if len(bits)>1 else "",
+                        service=next((part for part in bits if "_adb-tls-" in part), "")
+                        services.append({"service":service,"instance":bits[0] if bits else "",
                                          "endpoint":bits[-1] if ":" in bits[-1] else ""})
                 return self._json(200,{"ok":p.returncode==0,"services":services,"raw":p.stderr.strip() if p.returncode else ""})
             if self.path == "/screenshot":
@@ -249,6 +258,13 @@ def main():
     ap.add_argument("--host",default="0.0.0.0"); ap.add_argument("--port",type=int,default=8765)
     ap.add_argument("--token",default=os.environ.get("KING_REMOTE_TOKEN")); a=ap.parse_args()
     token=a.token or secrets.token_urlsafe(24)
+    if not shutil.which("adb"):
+        print("ERROR: ADB platform-tools not found. Run the easy-start launcher again or install platform-tools.")
+        raise SystemExit(2)
+    start = subprocess.run(["adb", "start-server"], capture_output=True, text=True, timeout=20)
+    if start.returncode:
+        print("ERROR: ADB server could not start: " + (start.stderr.strip() or start.stdout.strip()))
+        raise SystemExit(2)
     server=ThreadingHTTPServer((a.host,a.port),Handler); server.token=token
     print("\nKING Remote ADB bridge ready. Phone URL: http://<PC-LAN-IP>:%d"%a.port)
     print("Access token: "+token)
