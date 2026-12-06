@@ -27,3 +27,6 @@ The receiver can control the PC, including shutdown and restart. Use it only on 
 
 ## Build
 GitHub Actions builds a signed release APK on pushes to `main` or `develop`. Download it from the workflow run's **Artifacts** section.
+
+
+Android TV setup uses the Windows launcher's automatic ADB installation and the TV Wireless Debugging IP:PORT for manual connection. The pull request CI validates receiver Python syntax and builds/verifies the signed Android APK.
