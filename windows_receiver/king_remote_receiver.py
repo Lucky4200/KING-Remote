@@ -258,13 +258,15 @@ def main():
     ap.add_argument("--host",default="0.0.0.0"); ap.add_argument("--port",type=int,default=8765)
     ap.add_argument("--token",default=os.environ.get("KING_REMOTE_TOKEN")); a=ap.parse_args()
     token=a.token or secrets.token_urlsafe(24)
-    if not shutil.which("adb"):
-        print("ERROR: ADB platform-tools not found. Run the easy-start launcher again or install platform-tools.")
-        raise SystemExit(2)
-    start = subprocess.run(["adb", "start-server"], capture_output=True, text=True, timeout=20)
-    if start.returncode:
-        print("ERROR: ADB server could not start: " + (start.stderr.strip() or start.stdout.strip()))
-        raise SystemExit(2)
+    if shutil.which("adb"):
+        try:
+            start = subprocess.run(["adb", "start-server"], capture_output=True, text=True, timeout=20)
+            if start.returncode:
+                print("WARNING: ADB server could not start: " + (start.stderr.strip() or start.stdout.strip()))
+        except Exception as exc:
+            print("WARNING: ADB unavailable: " + str(exc))
+    else:
+        print("WARNING: ADB not found. PC remote works; Android TV scan/connect needs ADB.")
     server=ThreadingHTTPServer((a.host,a.port),Handler); server.token=token
     print("\nKING Remote ADB bridge ready. Phone URL: http://<PC-LAN-IP>:%d"%a.port)
     print("Access token: "+token)
