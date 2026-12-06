@@ -55,6 +55,8 @@ private fun RemoteHome() {
     var address by rememberSaveable { mutableStateOf("http://") }
     var token by rememberSaveable { mutableStateOf("") }
     var tvHost by rememberSaveable { mutableStateOf("") }
+    var directTvToken by rememberSaveable { mutableStateOf("") }
+    var tvSearchText by rememberSaveable { mutableStateOf("") }
     var scanResults by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var scanning by remember { mutableStateOf(false) }
     var pairingCode by rememberSaveable { mutableStateOf("") }
@@ -143,12 +145,11 @@ private fun RemoteHome() {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    request(address, token, "/key", "POST", "{\"key\":\"$key\"}")
+                    request("http://$tvHost:8766", directTvToken, "/key", "POST", org.json.JSONObject().put("key", key).toString())
                 }
             } catch (e: Exception) { status = e.message ?: "TV command failed"; tvConnected = false }
         }
     }
-
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("KING Remote", style = MaterialTheme.typography.headlineMedium)
         Text("Windows PC and Android TV control over Wi-Fi", style = MaterialTheme.typography.bodyMedium)
@@ -229,9 +230,16 @@ private fun RemoteHome() {
                 }
             }
         }
-        Button(enabled = connected && tvHost.isNotBlank(), onClick = {
-            bridgePost("/connect_auto", org.json.JSONObject().put("host", tvHost.trim()).toString())
-        }, modifier = Modifier.fillMaxWidth()) { Text("Connect TV") }
+        OutlinedTextField(directTvToken, { directTvToken = it }, Modifier.fillMaxWidth(), label = { Text("KING TV Receiver token") }, singleLine = true)
+        Button(enabled = tvHost.isNotBlank() && directTvToken.isNotBlank(), onClick = {
+            scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) { request("http://$tvHost:8766", directTvToken, "/health").toString(Charsets.UTF_8) }
+                    tvConnected = org.json.JSONObject(result).optBoolean("ok", false)
+                    status = if (tvConnected) "Direct TV connected." else "TV connection failed."
+                } catch (e: Exception) { tvConnected = false; status = e.message ?: "TV connection failed" }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Connect Directly to KING TV") }
         OutlinedButton(enabled = connected && tvHost.isNotBlank(), onClick = { bridgePost("/pair_start", org.json.JSONObject().put("host", tvHost.trim()).toString()) }, modifier = Modifier.fillMaxWidth()) { Text("Show Pairing PIN on TV") }
         OutlinedTextField(pairingCode, { pairingCode = it }, Modifier.fillMaxWidth(), label = { Text("TV screen par aane wala PIN (sirf pehli dafa)") }, singleLine = true)
         OutlinedButton(enabled = connected && tvHost.isNotBlank() && pairingCode.isNotBlank(), onClick = {
@@ -239,6 +247,17 @@ private fun RemoteHome() {
             pairingCode = ""
         }, modifier = Modifier.fillMaxWidth()) { Text("Pair Once & Connect") }
         Text("TV screen preview is not provided by this remote protocol. All remote buttons work without debugging.", style = MaterialTheme.typography.bodySmall)
+        Text("Search / Type on TV", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(tvSearchText, { tvSearchText = it }, Modifier.fillMaxWidth(), label = { Text("Search text (mobile keyboard)") }, singleLine = true)
+        Button(enabled = tvConnected && tvSearchText.isNotBlank(), onClick = {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { request("http://$tvHost:8766", directTvToken, "/text", "POST", org.json.JSONObject().put("text", tvSearchText).toString()) }
+                    status = "Text sent to TV."
+                    tvSearchText = ""
+                } catch (e: Exception) { status = e.message ?: "Text send failed" }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Send text to TV") }
         Text("Remote control", style = MaterialTheme.typography.titleLarge)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { KeyButton("▲", tvConnected) { send("UP") } }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
