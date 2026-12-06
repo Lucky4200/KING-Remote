@@ -9,7 +9,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import fi.iki.elonen.NanoHTTPD
 import org.json.JSONObject
-import java.net.NetworkInterface
 import java.security.SecureRandom
 
 class TvServerService : Service() {
@@ -32,8 +31,8 @@ class TvServerService : Service() {
                 val body=HashMap<String,String>(); if(session.method==Method.POST) session.parseBody(body)
                 val json=JSONObject(body["postData"] ?: "{}")
                 when(path) {
-                    "/key" -> { val svc=KingServiceHolder.instance; svc?.sendKey(json.optString("key")); newFixedLengthResponse("{\"ok\":true}") }
-                    "/text" -> { KingServiceHolder.instance?.typeText(json.optString("text")); newFixedLengthResponse("{\"ok\":true}") }
+                    "/key" -> { KingAccessibilityService.instance?.sendKey(json.optString("key")); newFixedLengthResponse("{\"ok\":true}") }
+                    "/text" -> { KingAccessibilityService.instance?.typeText(json.optString("text")); newFixedLengthResponse("{\"ok\":true}") }
                     "/screen" -> newFixedLengthResponse(Response.Status.NOT_IMPLEMENTED,"application/json","{\"ok\":false,\"error\":\"Screen capture permission pipeline is not enabled in this build\"}")
                     else -> newFixedLengthResponse(Response.Status.NOT_FOUND,"application/json","{\"ok\":false}")
                 }
