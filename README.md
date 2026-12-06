@@ -1,6 +1,6 @@
 # KING Remote
 
-Android phone remote app for controlling Windows PCs over a trusted local Wi-Fi network, with optional Android TV control through ADB.
+Android phone remote app for controlling Windows PCs over a trusted local Wi-Fi network, with Android TV control through the Android TV Remote protocol v2 (no ADB required).
 
 ## Windows PC control
 - Windows 10/11 64-bit receiver
@@ -10,7 +10,7 @@ Android phone remote app for controlling Windows PCs over a trusted local Wi-Fi 
 - Lock, sleep, restart and shutdown
 - On-demand desktop screenshot preview
 
-Install Python 3.10+ on Windows, open PowerShell in `windows_receiver`, run `python -m pip install -r requirements.txt`, then run `python king_remote_receiver.py`. Enter the PC LAN URL and access token in the Android app. Keep phone and PC on the same private Wi-Fi.
+Install Python 3.10+ on Windows, open PowerShell in `windows_receiver`, run `python -m pip install -r requirements.txt`, then run `python king_remote_receiver.py`. The receiver installs the TV remote protocol dependencies from requirements.txt; ADB is not needed for TV control. Enter the PC LAN URL and access token in the Android app. Keep phone and PC on the same private Wi-Fi.
 
 ## Optional Android TV control
 Install Android SDK Platform Tools and ensure `adb.exe` is on PATH. Enable Wireless Debugging on an Android TV / Google TV and pair it through the app. Android TV ADB control is optional; it is not needed for PC control. Samsung Tizen and LG webOS are not supported by the ADB feature.
