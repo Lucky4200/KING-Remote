@@ -80,7 +80,12 @@ private fun RemoteHome() {
                 val result = withContext(Dispatchers.IO) { request(address, token, path, "POST", body).toString(Charsets.UTF_8) }
                 status = result
                 if (path == "/connect_auto" || path == "/pair_auto" || path == "/connect" || path == "/connect_service" || path == "/pair_service") {
-                    tvConnected = result.contains("\"ok\":true")
+                    val reply = org.json.JSONObject(result)
+                    val devices = reply.optJSONArray("devices")
+                    tvConnected = reply.optBoolean("ok") && devices != null && devices.length() > 0
+                    if (reply.optBoolean("paired") && !tvConnected) {
+                        status = reply.optString("message", "TV paired. Scan again and tap Connect.")
+                    }
                 }
             } catch (e: Exception) {
                 status = e.message ?: "Request failed"
