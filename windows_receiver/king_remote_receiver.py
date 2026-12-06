@@ -81,9 +81,9 @@ class Handler(BaseHTTPRequestHandler):
                 import pyautogui
                 image = pyautogui.screenshot()
                 buffer = io.BytesIO()
-                image.save(buffer, format="PNG")
+                image.save(buffer, format="JPEG", quality=68, optimize=True)
                 raw = buffer.getvalue()
-                self.send_response(200); self.send_header("Content-Type","image/png")
+                self.send_response(200); self.send_header("Content-Type","image/jpeg")
                 self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(raw)))
                 self.end_headers(); self.wfile.write(raw); return
             if self.path == "/discover":
@@ -133,6 +133,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized(): return self._json(401,{"ok":False,"error":"Unauthorized"})
         try:
             body=self._body()
+            if self.path == "/pc/mouse_abs":
+                import pyautogui
+                width, height = pyautogui.size()
+                x = max(0, min(width - 1, int(float(body.get("x", 0)) * width)))
+                y = max(0, min(height - 1, int(float(body.get("y", 0)) * height)))
+                pyautogui.moveTo(x, y, duration=0)
+                return self._json(200, {"ok": True, "x": x, "y": y})
             if self.path == "/pc/mouse":
                 import pyautogui
                 dx=max(-500,min(500,int(body.get("dx",0))))
@@ -227,10 +234,18 @@ def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--host",default="0.0.0.0"); ap.add_argument("--port",type=int,default=8765)
     ap.add_argument("--token",default=os.environ.get("KING_REMOTE_TOKEN")); a=ap.parse_args()
-    token=a.token or secrets.token_urlsafe(24)
+    token=a.token or f"{secrets.randbelow(1000000):06d}"
     server=ThreadingHTTPServer((a.host,a.port),Handler); server.token=token
-    print("\nKING Remote ADB bridge ready. Phone URL: http://<PC-LAN-IP>:%d"%a.port)
-    print("Access token: "+token)
+    local_ip="unknown"
+    probe=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+    try:
+        probe.connect(("192.0.2.1",80)); local_ip=probe.getsockname()[0]
+    except OSError:
+        pass
+    finally:
+        probe.close()
+    print("\nKING Remote receiver ready. PC address: http://%s:%d"%(local_ip,a.port))
+    print("6-digit connection PIN: "+token)
     print("On Android TV: enable Developer options > Wireless debugging.")
     print("Use /discover to list ADB mDNS pairing/connect services; pair using the TV's displayed code.")
     print("Keep the PC and TV on the same private LAN. Never expose port 8765 to the internet.\n")
