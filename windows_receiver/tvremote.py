@@ -28,6 +28,7 @@ KEY_MAP = {
 _loop = asyncio.new_event_loop()
 _ready = threading.Event()
 _remote: AndroidTVRemote | None = None
+_pending_remote: AndroidTVRemote | None = None
 _host = ""
 
 
@@ -81,20 +82,29 @@ def _new_remote(host: str) -> AndroidTVRemote:
     return AndroidTVRemote("KING Remote", CERT, KEY, host, enable_ime=False)
 
 
-async def pair(host: str, code: str) -> dict:
-    global _remote, _host
-    if not code.isdigit() or len(code) < 4 or len(code) > 12:
-        raise ValueError("TV par dikhaya gaya numeric pairing PIN enter karein.")
+async def start_pairing(host: str) -> dict:
+    global _pending_remote
     remote = _new_remote(host)
     await remote.async_generate_cert_if_missing()
     await remote.async_start_pairing()
+    _pending_remote = remote
+    return {"ok": True, "host": host, "pairing_started": True}
+
+
+async def pair(host: str, code: str) -> dict:
+    global _remote, _host, _pending_remote
+    if not code.isdigit() or len(code) < 4 or len(code) > 12:
+        raise ValueError("TV par dikhaya gaya numeric pairing PIN enter karein.")
+    remote = _pending_remote if _pending_remote and _pending_remote.host == host else _new_remote(host)
+    if remote is not _pending_remote:
+        await remote.async_generate_cert_if_missing()
+        await remote.async_start_pairing()
     await remote.async_finish_pairing(code)
     await remote.async_connect()
     remote.keep_reconnecting()
-    _remote, _host = remote, host
+    _remote, _host, _pending_remote = remote, host, None
     STATE.write_text(json.dumps({"host": host}), encoding="utf-8")
     return {"ok": True, "host": host, "mode": "android-tv-remote-v2"}
-
 
 async def connect(host: str) -> dict:
     global _remote, _host
