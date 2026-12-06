@@ -106,7 +106,7 @@ private fun RemoteHome() {
                             val item = services.optJSONObject(i) ?: continue
                             val endpoint = item.optString("endpoint")
                             val service = item.optString("service")
-                            if (endpoint.isNotBlank() && (service.contains("_adb-tls-connect._tcp") || service.contains("_adb-tls-pairing._tcp"))) {
+                            if (endpoint.isNotBlank() && (service.contains("_adb-tls-connect._tcp") || service.contains("_adb-tls-pairing._tcp") || service.contains("TCP/IP"))) {
                                 val host = endpoint.substringBeforeLast(":")
                                 if (host.isNotBlank() && found.none { it.first == host }) found.add(host to service)
                             }
